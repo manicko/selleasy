@@ -34,6 +34,19 @@ function Get-ClientDiscovery {
         } else { Write-Warning "Explicit $Name path does not exist: $explicit" }
     }
 
+    # Also look for portable clients already present in the project or profile.
+    $clientRoots = @((Join-Path $tools $Name), (Join-Path $root ".selleasy/$Name"))
+    if ($env:USERPROFILE) {
+        foreach ($part in @("Tools/$Name", "Apps/$Name", "Programs/$Name")) {
+            $clientRoots += (Join-Path $env:USERPROFILE $part)
+        }
+    }
+    foreach ($location in $clientRoots) {
+        foreach ($fileName in $names) {
+            foreach ($file in @(Get-SellEasyCandidatePaths -Location $location -Exe $fileName -SearchChildren)) { $candidates.Add($file) }
+        }
+    }
+
     # Application discovery ignores aliases/functions and unsigned PS shims.
     foreach ($fileName in $names) {
         foreach ($command in @(Get-Command $fileName -CommandType Application -All -ErrorAction SilentlyContinue)) {
@@ -124,6 +137,15 @@ function Get-ClientDiscovery {
                 $item = Get-ItemProperty -LiteralPath $key.PSPath -ErrorAction SilentlyContinue
                 if ($item.DisplayName -and $item.DisplayName -match "(?i)\b$([regex]::Escape($Name))\b") {
                     $desktop.Add(("{0} {1} {2}" -f $item.DisplayName, $item.DisplayVersion, $item.InstallLocation).Trim())
+                    $registeredLocations = @([string]$item.InstallLocation)
+                    foreach ($raw in @($item.DisplayIcon, $item.UninstallString)) {
+                        $registeredLocations += @(Get-SellEasyRegisteredExecutable -Value $raw)
+                    }
+                    foreach ($location in $registeredLocations) {
+                        foreach ($fileName in $names) {
+                            foreach ($file in @(Get-SellEasyCandidatePaths -Location $location -Exe $fileName)) { $candidates.Add($file) }
+                        }
+                    }
                 }
             }
         }
@@ -176,7 +198,7 @@ function Write-ClientStatus {
 }
 
 Write-Host 'Checking resolved native tools...'
-foreach ($name in @('uv','git','python_runtime','darktable','imagemagick','exiftool')) {
+foreach ($name in @('git','uv','python_runtime','darktable','imagemagick','exiftool')) {
     if ($SkipExifTool -and $name -eq 'exiftool') {
         Write-Warning 'ExifTool execution and metadata read skipped.'
         continue

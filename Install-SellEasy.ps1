@@ -6,6 +6,7 @@ param(
     [string]$PythonPath,
     [string]$UvPath,
     [string]$GitPath,
+    [string]$ToolSearchRoot, # optional common directory for portable installations
     [string]$DownloadDirectory, # compatibility with the previous installer
     [switch]$Repair
 )
@@ -50,14 +51,10 @@ if (Test-Path -LiteralPath $configFile -PathType Leaf) {
 }
 foreach ($name in @('python_runtime','uv','git','darktable','imagemagick','exiftool')) {
     $spec = $lock.$name
-    $path = $null
-    if ($overrides[$name]) {
-        $path = Find-SellEasyTool -Name $name -Spec $spec -Root $root -ExplicitPath $overrides[$name]
-    } elseif ($previous -and (Test-SellEasyTool -Path ([string]$previous.$name) -Spec $spec)) {
-        $path = [string]$previous.$name
-    } else {
-        $path = Find-SellEasyTool -Name $name -Spec $spec -Root $root
-    }
+    $savedPath = if ($previous) { [string]$previous.$name } else { '' }
+    Write-Host "Looking for a compatible $name $($spec.version)..."
+    $path = Find-SellEasyTool -Name $name -Spec $spec -Root $root -ExplicitPath $overrides[$name] -SavedPath $savedPath -SearchRoot $ToolSearchRoot
+    if ($path) { Write-Host "Reusing existing $name : $path" }
     # Bootstrap uv with standard Python/pip, never with WinGet.
     if (-not $path -and $name -eq 'uv') {
         $bootstrap = Join-Path $local 'uv-bootstrap'
@@ -87,9 +84,13 @@ foreach ($name in @('python_runtime','uv','git','darktable','imagemagick','exift
             $wingetExit = $LASTEXITCODE
         } finally { $ErrorActionPreference = $saved }
         Update-SellEasyProcessPath
-        $path = Find-SellEasyTool -Name $name -Spec $spec -Root $root
+        $path = Find-SellEasyTool -Name $name -Spec $spec -Root $root -SavedPath $savedPath -SearchRoot $ToolSearchRoot
         if (-not $path) {
-            throw "WinGet exit $wingetExit; no compatible $name executable found. Run: winget show --id $($spec.id) --exact --versions. If already installed in a custom location, pass its path to install.cmd. See README.md."
+            $hexExit = '0x{0:X8}' -f ([int]$wingetExit)
+            if ($wingetExit -eq -1978335189) {
+                Write-Warning 'WinGet found no applicable update. This does not verify the installed executable.'
+            }
+            throw "WinGet exit $wingetExit ($hexExit); no verified $($spec.exe) $($spec.version) found. Run install.cmd -Verbose to see rejected candidates, or pass its custom path / -ToolSearchRoot. See README.md."
         }
         if ($wingetExit -ne 0) { Write-Warning "WinGet returned $wingetExit, but a compatible executable was verified." }
     }

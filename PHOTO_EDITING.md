@@ -86,10 +86,10 @@ Run the setup script once per PowerShell process. It reads verified paths from t
 | Photo XMP Editing | `812a674f1c8fd55c7d40c49e15a4ecfba8d269ff` | `.agents/skills/photo-xmp-editing` |
 | ImageMagick skill | `661f6a79af554bc8dde726805b757a35b3a6224a` | `.agents/skills/image-manipulation-image-magick` |
 | `photo-xmp` | 0.1.1 at `bbb3df1dcd5a5ad03543b5931d271ea5f155461f` with the Windows export path fix | `components/tools/photo-xmp` |
-| darktable and its bundled Fontconfig | 5.6.2, Windows x64 | Discovered system installation |
-| ImageMagick | 7.1.2-37 Q16-HDRI, native Windows x64 | Discovered system installation |
-| ExifTool | 13.68, Oliver Betz's Windows x64 build | Discovered system installation |
-| Python and `uv` | Python 3.14.x and `uv` 0.11.28 | Discovered system installation |
+| darktable and its bundled Fontconfig | 5.6.2, Windows x64 | Discovered local or system installation |
+| ImageMagick | 7.1.2-37 Q16-HDRI, native Windows x64 | Discovered local or system installation |
+| ExifTool | 13.68, Oliver Betz's Windows x64 build | Discovered local or system installation |
+| Python and `uv` | Python 3.14.x and `uv` 0.11.28 | Discovered local or system installation |
 ## Command reference for an individual frame
 
 Keep camera files in `data/input`. Save disposable previews in `data/previews` and accepted JPEGs and XMP sidecars in `data/output`. Quote paths with spaces. Use a fresh destination name when revising an edit.
@@ -122,7 +122,7 @@ Run one command at a time and check each result. The size and hash checks should
 Include the original-to-export mapping when handing off an editable version.
 ## Reinstall or update
 1. Copy the complete skill directories from the pinned upstream revisions into `.agents/skills` with their license files only when restoring or updating skills. [Photo XMP Editing source](https://github.com/f1shh/my-skills/tree/812a674f1c8fd55c7d40c49e15a4ecfba8d269ff) · [ImageMagick skill source](https://github.com/github/awesome-copilot/tree/661f6a79af554bc8dde726805b757a35b3a6224a/skills/image-manipulation-image-magick)
-2. Run `install.cmd` in the project root. WinGet installs missing native tools with the versions specified in `dependencies/tools.json`; uv builds the isolated Python environment using the pinned Git revision of photo-xmp, the Windows patch, and the runtime and build locks. No manual archive extraction is necessary.
+2. Run `install.cmd` in the project root. Existing compatible native tools are reused. WinGet installs missing system tools with the versions specified in `dependencies/tools.json`; missing uv is installed through pip, then uv builds the isolated Python environment using the pinned Git revision of photo-xmp, the Windows patch, and the runtime and build locks. No manual archive extraction is necessary.
 3. To repair an existing unpatched installation, use `install.cmd -Repair`. See [README.md](README.md) for path overrides and version conflicts.
 4. Run `doctor.cmd` and confirm the synthetic edit, validation, lossless render, and JPEG checks pass before using the installation on a listing. Initialize `Use-PhotoTools.ps1` in each new editing session.
 ## Verification and limits

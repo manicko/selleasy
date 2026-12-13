@@ -11,12 +11,12 @@ Use Windows 10/11 x64 with WinGet (Microsoft App Installer) and Git for Windows.
 .\doctor.cmd
 ```
 
-The installer checks existing executable versions, then uses WinGet only for missing or incompatible required native tools. It refreshes the current process PATH after installations and searches common installation directories, App Paths, uninstall registrations, Python registrations, and WinGet package directories. Verified absolute paths are saved in `.selleasy/tools.json` (local to this machine). The machine/user PATH is not edited by SellEasy; third-party installers may update it. ImageMagick uses the native x64 Q16-HDRI Inno installer, not the MSIX package.
+The installer checks existing executable versions before installing anything. For every required native tool it honors an explicit path, then searches existing project-local tools, saved paths, an optional custom search root, PATH, registry registrations (including DisplayIcon and UninstallString), system and per-user application folders, WinGet, Scoop, Chocolatey and Start menu shortcut targets. It refreshes the current process PATH after installations. WinGet installs missing or incompatible native tools except uv, which is bootstrapped using Python and pip when necessary. Verified absolute paths are saved in `.selleasy/tools.json` (local to this machine). The machine/user PATH is not edited by SellEasy; third-party installers may update it. ImageMagick uses the native x64 Q16-HDRI Inno installer, not the MSIX package.
 
 | Tool | WinGet ID | Required version |
 | --- | --- | --- |
 | Git | `Git.Git` | Existing working Git, otherwise catalog version |
-| uv | `astral-sh.uv` | 0.11.28 |
+| uv | pip (isolated bootstrap environment if missing) | 0.11.28 |
 | Python | `Python.Python.3.14` | 3.14.x; install 3.14.0 if missing |
 | darktable | `darktable.darktable` | 5.6.2 |
 | ImageMagick | `ImageMagick.ImageMagick` | 7.1.2-37 Q16-HDRI (WinGet 7.1.2.37) |
@@ -26,7 +26,7 @@ See the [versioned manifest](dependencies/tools.json). The installer does not si
 
 The Python environment remains at `components/tools/photo-xmp` for compatibility with the workflows and skills. `uv` installs the locked [runtime](dependencies/runtime.txt) and [build](dependencies/build.txt) dependencies from PyPI, and builds `photo-xmp` from its pinned Git revision. A separate Git checkout receives the Windows output-path patch; the actual imported renderer and package versions must pass verification before the install stamp is written. An older unpatched environment is repaired even if its old stamp matches. No manually downloaded archives, 7-Zip, or new upstream fork are required.
 
-Migration does not remove existing portable tools, caches, data, or photos. The old native tool directories are not selected automatically by the new resolver. An incompatible old Python environment is moved aside before recreation; if recreation fails it is restored. Old folders can be reviewed and cleaned manually only after the new doctor succeeds. The existing `.selleasy` and `components/tools` exclusions in `.gitignore` already cover generated state. Do not commit machine-specific paths or installed programs.
+Migration does not remove existing portable tools, caches, data, or photos. Compatible old native tool directories in `components/tools`, managed Python in `.selleasy/python`, and uv in `.selleasy/uv-bootstrap` are selected automatically before system locations. The resolver verifies the actual CLI and version; a GUI executable or registry entry alone is not sufficient. An incompatible old Python environment is moved aside before recreation; if recreation fails it is restored. Old folders can be reviewed and cleaned manually only after the new doctor succeeds. The existing `.selleasy` and `components/tools` exclusions in `.gitignore` already cover generated state. Do not commit machine-specific paths or installed programs.
 
 To provide a verified tool from a custom installation path:
 
@@ -34,7 +34,7 @@ To provide a verified tool from a custom installation path:
 .\install.cmd -DarktableDirectory 'D:\Apps\darktable' -ExifToolPath 'D:\Apps\ExifTool\ExifTool.exe'
 ```
 
-Other overrides: `-ImageMagickPath`, `-PythonPath`, `-UvPath`, `-GitPath`. To explicitly reinstall the project Python package from the pinned source, use `.\install.cmd -Repair`. The previous `-DownloadDirectory` option is obsolete and ignored with a warning.
+Other overrides: `-ImageMagickPath`, `-PythonPath`, `-UvPath`, `-GitPath`. An explicit override has priority over automatic discovery. For several unregistered portable applications in one folder, use `-ToolSearchRoot 'D:\Apps'` (bounded search, up to four directory levels). For discovery diagnostics, use `install.cmd -Verbose`. The resolver does not search arbitrary locations across all drives. The selected paths are saved after successful installation. To explicitly reinstall the project Python package from the pinned source, use `.\install.cmd -Repair`. The previous `-DownloadDirectory` option is obsolete and ignored with a warning.
 
 ## Use Codex or OpenCode
 
@@ -61,7 +61,7 @@ Run `git pull --ff-only` from the default branch, then `install.cmd` and `doctor
 ## Troubleshooting
 
 - Missing WinGet: install/update Microsoft App Installer using the official Microsoft Store or WinGet release. If a pinned version cannot be resolved, run `winget show --id <package-id> --exact --versions` and inspect the output. Do not bypass installer hash checks.
-- Tool installed but not discovered: pass its explicit path to `install.cmd`. The resolver checks versions, not just filenames. If the catalog refuses installation because a newer version is already present, review the conflict rather than forcing an uninstall or downgrade.
+- Tool installed but not discovered: pass its explicit path to `install.cmd`. The resolver checks versions, not just filenames. WinGet exit 0x8A15002B means no applicable update, not proof that the required executable works. For darktable the required executable is `darktable-cli.exe`, not merely `darktable.exe`. If the catalog refuses installation because a newer version is already present, review the conflict rather than forcing an uninstall or downgrade.
 - Missing Windows output-path patch: run `install.cmd -Repair`. The `photo-xmp` Git checkout is retained on build failures for inspection.
 - Lossless render failure: `doctor.cmd` reports the location of synthetic test files and `darktable-render.log`. A zero darktable exit alone does not count as a successful render. The doctor verifies TIFF output, JPEG dimensions, color profile, compression limit, metadata and original hash, as well as local duplicate/selection tests and workflow files.
 - darktable 5.6.2 is not on the pinned upstream photo-xmp render-tested list (5.2.1, 5.6.1). The local smoke render remains required. Do not suppress a real conversion or export failure.
