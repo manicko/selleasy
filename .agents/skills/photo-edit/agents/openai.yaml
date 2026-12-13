@@ -1,4 +1,0 @@
-interface:
-  display_name: "Обработка фото"
-  short_description: "Единый стиль фотографий объявления"
-  default_prompt: "$photo-edit Согласуем стиль фото для объявления из data/input/имя-папки."

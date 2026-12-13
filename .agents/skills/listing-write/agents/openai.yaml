@@ -1,4 +1,0 @@
-interface:
-  display_name: "Текст объявления"
-  short_description: "Подбор стиля и варианты текста объявления"
-  default_prompt: "$listing-write Предложи стили описания по подтверждённым данным объявления."

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Подготовка объявления"
+  short_description: "Идентификация, описание и цены по запросу"
+  default_prompt: "$se-listing-prepare Подготовь объявление по оригиналам из data/input/имя-папки."

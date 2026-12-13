@@ -296,7 +296,8 @@ function Set-SellEasyToolEnvironment {
     $legacy = [IO.Path]::GetFullPath((Join-Path $Root 'components\tools')).TrimEnd('\') + '\'
     $rest = @($env:Path -split ';' | Where-Object { $_ -and -not $_.Trim('"').StartsWith($legacy, [StringComparison]::OrdinalIgnoreCase) })
     $env:Path = (@(@($venv) + $dirs + $rest | Select-Object -Unique)) -join ';'
-    $env:PHOTO_XMP_SKILL_DIR = Join-Path $Root '.agents\skills\photo-xmp-editing'
+    $env:PHOTO_XMP_SKILL_DIR = Join-Path $Root '.agents\skills\se-photo-xmp-editing'
+    $env:SE_BACKGROUND_PYTHON = Join-Path $Root '.selleasy\rembg\Scripts\python.exe'
     $env:FONTCONFIG_FILE = Join-Path $Root 'components\tools\fontconfig\fonts.conf'
     $env:UV_CACHE_DIR = Join-Path $Root '.selleasy\uv-cache'
     $env:PYTHONUTF8 = '1'

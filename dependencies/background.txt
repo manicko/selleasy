@@ -1,0 +1,3 @@
+# Isolated CPU environment; intentionally separate from photo-xmp.
+rembg[cpu]==2.0.91
+onnxruntime==1.32.0

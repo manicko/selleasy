@@ -1,4 +1,0 @@
-interface:
-  display_name: "Идентификация товара"
-  short_description: "Определение модели и проверка характеристик"
-  default_prompt: "$product-identify Определи товар по оригиналам в data/input/имя-папки."

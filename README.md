@@ -40,19 +40,27 @@ Other overrides: `-ImageMagickPath`, `-PythonPath`, `-UvPath`, `-GitPath`. An ex
 
 Install and authenticate your preferred agent client separately. Both are optional for installation and smoke tests.
 
-- Codex: open the repository as a trusted project in your [Codex client](https://learn.chatgpt.com). Invoke `$photo-edit`, `$product-identify`, `$listing-write`, `$price-research`, or `$listing-prepare`.
-- OpenCode: open the repository in [OpenCode](https://opencode.ai) and connect [OpenCode Go](https://opencode.ai/go) with `/connect`. The project defaults to DeepSeek V4.1 Flash, with Qwen3.8 Flash for unresolved visual cases and GLM-5.3 for engineering blockers. If DeepSeek is absent from the model picker, check whether Global is enabled under Regions in the OpenCode Console. Ask for `@photo-edit` or the `photo-edit` skill and provide the listing folder.
+- Codex: open the repository as a trusted project in your [Codex client](https://learn.chatgpt.com). Invoke `$se-photo-edit`, `$se-product-identify`, `$se-listing-write`, `$se-price-research`, `$se-listing-prepare`, or `$se-background-remove`.
+- OpenCode: open the repository in [OpenCode](https://opencode.ai) and connect [OpenCode Go](https://opencode.ai/go) with `/connect`. The project defaults to DeepSeek V4.1 Flash, with Qwen3.8 Flash for unresolved visual cases and GLM-5.3 for engineering blockers. If DeepSeek is absent from the model picker, check whether Global is enabled under Regions in the OpenCode Console. Ask for `@se-photo-edit` or the `se-photo-edit` skill and provide the listing folder.
 
 The doctor searches for clients beyond PATH, including WinGet, npm and common install directories, registry and Start menu evidence. It does not confuse installation evidence with authentication or a verified working CLI. Supply `-OpenCodePath` or `-CodexPath` to help discovery of a custom installation. Client absence is not an installation failure.
 
-For local CLI photo work, initialize each new PowerShell process:
+For interactive PowerShell sessions, initialize the environment once. For agents whose shell calls start fresh processes, use `se-tool.cmd` instead: every invocation restores the verified tool paths and environment without modifying global PATH.
 
 ```powershell
 & .\components\scripts\Use-PhotoTools.ps1
 photo-xmp doctor
+# Independent shell invocations:
+.\se-tool.cmd photo-xmp doctor
+.\se-tool.cmd magick -version
+.\se-tool.cmd exiftool -ver
 ```
 
-Store originals in `data/input/<listing>`. See [photo editing](PHOTO_EDITING.md) and [listing preparation](LISTING_PREPARATION.md). The listing workflow and skill content are unchanged; the photo editing guide documents the WinGet setup.
+Store originals in `data/input/<listing>` or explicitly select the loose files directly under `data/input` as one listing (never mix them with nested listings). See [photo editing](PHOTO_EDITING.md) and [listing preparation](LISTING_PREPARATION.md). All eight skills have the `se-` prefix in directories, YAML names and invocation references. Restart your agent client after the source update. Skill renames are part of the source tree, not installation-time edits; apply the Git update rather than overlaying new skill folders onto old ones.
+
+## Background removal
+
+Normal setup includes local CPU BiRefNet General and COD in an isolated `.selleasy/rembg` environment. Models are downloaded once, verified, and cached under `.selleasy/rembg-models`. See [background removal](BACKGROUND_REMOVAL.md) for the pinned packages, commands, reproducible mask exclusions and model licensing. To deliberately skip this component, run `install.cmd -SkipBackgroundRemoval` and `doctor.cmd -SkipBackgroundRemoval`; this is partial verification. Existing native tools, photo-xmp environment and data are retained. The background requirement manifest is separate from the native lock so adding background support does not invalidate the photo-xmp install stamp.
 
 ## Update and roll back
 
@@ -66,4 +74,4 @@ Run `git pull --ff-only` from the default branch, then `install.cmd` and `doctor
 - Lossless render failure: `doctor.cmd` reports the location of synthetic test files and `darktable-render.log`. A zero darktable exit alone does not count as a successful render. The doctor verifies TIFF output, JPEG dimensions, color profile, compression limit, metadata and original hash, as well as local duplicate/selection tests and workflow files.
 - darktable 5.6.2 is not on the pinned upstream photo-xmp render-tested list (5.2.1, 5.6.1). The local smoke render remains required. Do not suppress a real conversion or export failure.
 - In a managed shell, ExifTool may be blocked. Use ordinary PowerShell on the destination. `doctor.cmd -SkipExifTool` reports partial verification explicitly. If Defender intervenes, inspect its detection in Protection History; do not disable protection.
-- If sRGB or Fontconfig checks fail, verify the standard Windows sRGB ICC profile and installed fonts. Optional local darktable AI masking requires a compatible runtime and model; it is not installed by this migration.
+- If sRGB or Fontconfig checks fail, verify the standard Windows sRGB ICC profile and installed fonts. Native darktable AI masking is separate from the installed raster segmentation workflow.

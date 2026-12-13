@@ -66,8 +66,8 @@ def contact_sheet(tiles, destination):
         sheet.save(destination / f'contact-{offset // 48 + 1:02}.jpg', quality=88)
 
 
-def scan(source, output, thresholds):
-    files = [p for p in source.rglob('*') if p.is_file()]
+def scan(source, output, thresholds, flat_only=False):
+    files = [p for p in (source.iterdir() if flat_only else source.rglob('*')) if p.is_file()]
     unsupported = [p.relative_to(source).as_posix() for p in files if p.suffix.lower() in OTHER_PHOTO_FORMATS]
     if unsupported:
         raise ValueError(f'Unsupported originals require a separate local review: {", ".join(unsupported)}')
@@ -214,18 +214,21 @@ def main():
     parser.add_argument('--thresholds', type=Path, help='JSON overrides for phash, dhash, ssim, margin')
     parser.add_argument('--review', type=Path, help='Confirmed groups, selection option, and optional ratings after user approval')
     parser.add_argument('--regions', type=Path, help='JSON mapping photo IDs to normalized product boxes for local metrics before scoring')
+    parser.add_argument('--flat-only', action='store_true', help='Only direct files; use for an explicitly selected flat listing')
     args = parser.parse_args()
     source, output = args.source.resolve(), args.output.resolve()
     input_root = (Path(__file__).resolve().parents[2] / 'data/input').resolve()
     if output.is_relative_to(source) or output.is_relative_to(input_root):
         parser.error('Write the work files outside the originals directory.')
+    if source == input_root and not args.flat_only:
+        parser.error('Select a listing subfolder, or explicitly use --flat-only for loose input photos.')
     overrides = json.loads(args.thresholds.read_text(encoding='utf-8-sig')) if args.thresholds else {}
     thresholds = DEFAULTS | overrides
     if (set(thresholds) != set(DEFAULTS) or not 0 <= thresholds['phash'] <= 63 or
             not 0 <= thresholds['dhash'] <= 64 or not 0 <= thresholds['ssim'] <= 1 or
             not 0 <= thresholds['margin'] <= 64):
         parser.error('Invalid threshold configuration.')
-    folder, report = scan(source, output, thresholds)
+    folder, report = scan(source, output, thresholds, flat_only=args.flat_only)
     print(folder / 'duplicates.json')
     if args.regions:
         boxes = json.loads(args.regions.read_text(encoding='utf-8-sig'))

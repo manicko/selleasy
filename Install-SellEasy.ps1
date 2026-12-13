@@ -8,7 +8,8 @@ param(
     [string]$GitPath,
     [string]$ToolSearchRoot, # optional common directory for portable installations
     [string]$DownloadDirectory, # compatibility with the previous installer
-    [switch]$Repair
+    [switch]$Repair,
+    [switch]$SkipBackgroundRemoval
 )
 $ErrorActionPreference = 'Stop'
 if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64') {
@@ -219,4 +220,68 @@ if (-not $reuse) {
 $tmp = "$configFile.$([guid]::NewGuid().ToString('N')).tmp"
 $configObject | ConvertTo-Json | Set-Content -LiteralPath $tmp -Encoding UTF8
 Move-Item -LiteralPath $tmp -Destination $configFile -Force
+
+# Skill renames are part of the source update; installation only verifies them.
+# Use the actual verified system Python/Git; no PATH assumptions.
+Invoke-CheckedNative $pythonHome @('-X','utf8','-I',(Join-Path $root 'components/scripts/check_skills.py'),'--git',$git) 'Verify SellEasy skill namespace'
+
+# Background removal is intentionally isolated from the working photo-xmp venv.
+if ($SkipBackgroundRemoval) {
+    Write-Warning 'Background removal installation explicitly skipped.'
+} else {
+    $bgVenv = Join-Path $local 'rembg'
+    $bgPython = Join-Path $bgVenv 'Scripts/python.exe'
+    $bgScript = Join-Path $root 'components/scripts/background_removal.py'
+    $bgRequirements = Join-Path $deps 'background.txt'
+    function Test-BackgroundVenv {
+        if (-not (Test-Path -LiteralPath $bgPython -PathType Leaf)) { return $false }
+        $saved = $ErrorActionPreference
+        try {
+            $ErrorActionPreference = 'Continue'
+            $actual = & $bgPython -I -c 'import os,sys; assert sys.prefix != sys.base_prefix; assert sys.version_info[:2] == (3,14); print(os.path.normcase(os.path.realpath(sys._base_executable)))' 2>$null
+            if ($LASTEXITCODE -ne 0) { return $false }
+            $expected = & $pythonHome -I -c 'import os,sys; print(os.path.normcase(os.path.realpath(sys.executable)))' 2>$null
+            return ($LASTEXITCODE -eq 0 -and ([string]$actual).Trim() -ieq ([string]$expected).Trim())
+        } catch { return $false } finally { $ErrorActionPreference = $saved }
+    }
+    function Test-BackgroundRuntime {
+        $saved = $ErrorActionPreference
+        try {
+            $ErrorActionPreference = 'Continue'
+            & $bgPython -X utf8 -I $bgScript check 2>$null | Out-Null
+            if ($LASTEXITCODE -ne 0) { return $false }
+            & $uv pip check --python $bgPython 2>$null | Out-Null
+            return ($LASTEXITCODE -eq 0)
+        } catch { return $false } finally { $ErrorActionPreference = $saved }
+    }
+    $bgBackup = $null
+    try {
+        if (-not (Test-BackgroundVenv)) {
+            if (Test-Path -LiteralPath $bgVenv) {
+                $bgBackup = Join-Path $local ('.previous-rembg-' + [guid]::NewGuid().ToString('N'))
+                Move-Item -LiteralPath $bgVenv -Destination $bgBackup
+                Write-Host "Previous background environment backed up to $bgBackup"
+            }
+            Invoke-CheckedNative $uv @('venv','--python',$pythonHome,$bgVenv) 'Create separate background environment'
+        }
+        if ($Repair -or -not (Test-BackgroundRuntime)) {
+            $bgArgs = @('pip','install','--only-binary=:all:','--link-mode','copy','--python',$bgPython,'--requirement',$bgRequirements)
+            if ($Repair) { $bgArgs += '--reinstall' }
+            Invoke-CheckedNative $uv $bgArgs 'Install rembg CPU and ONNX Runtime'
+        } else { Write-Host 'Reusing verified rembg environment.' }
+        Invoke-CheckedNative $uv @('pip','check','--python',$bgPython) 'Check background dependencies'
+        Invoke-CheckedNative $bgPython @('-X','utf8','-I',$bgScript,'prepare') 'Verify background runtime and prepare BiRefNet weights'
+    } catch {
+        if ($bgBackup -and (Test-Path -LiteralPath $bgBackup)) {
+            if (Test-Path -LiteralPath $bgVenv) {
+                Move-Item -LiteralPath $bgVenv -Destination (Join-Path $local ('.failed-rembg-' + [guid]::NewGuid().ToString('N')))
+            }
+            Move-Item -LiteralPath $bgBackup -Destination $bgVenv
+        }
+        Write-Warning 'Background setup failed; the verified native tools and photo-xmp environment are retained. Rerun install.cmd after resolving the error. Use -SkipBackgroundRemoval only for explicitly partial installation.'
+        throw
+    }
+}
+
 Write-Host "Setup complete. Tool paths: $configFile. Run doctor.cmd." -ForegroundColor Green
+if ($SkipBackgroundRemoval) { Write-Warning 'Partial setup: background removal was skipped.' }

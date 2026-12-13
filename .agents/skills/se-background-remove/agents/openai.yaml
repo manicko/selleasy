@@ -1,0 +1,4 @@
+interface:
+  display_name: "SellEasy Background Removal"
+  short_description: "Local product cutout and mask review with BiRefNet"
+  default_prompt: "$se-background-remove Удали фон товара, сохрани маску и покажи превью для согласования."

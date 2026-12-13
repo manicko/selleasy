@@ -1,16 +1,17 @@
 # Selleasy
 
-For photo editing, follow the [listing workflow in PHOTO_EDITING.md](PHOTO_EDITING.md#listing-photo-workflow). Use the installed Photo XMP Editing and ImageMagick skills with the local project tools. Review the selected listing and agree on the visual brief with the user, then obtain approval on one representative preview before applying the style to the full set.
+For photo editing, follow the [listing workflow in PHOTO_EDITING.md](PHOTO_EDITING.md#listing-photo-workflow). Use the installed Photo XMP Editing and ImageMagick skills with the local project tools. Review the selected listing and agree on the visual brief with the user, then obtain approval on a representative preview (or a labeled 2–4 variant board when the look is uncertain) before applying the style to the full set.
 
 For product identification and listing preparation, follow [LISTING_PREPARATION.md](LISTING_PREPARATION.md). Work from all originals for one selected listing. Confirm the identification with the user, then have a separate agent verify the model and key specifications before preparing descriptions. Run this workflow independently of photo editing.
 
 | Command | Responsibility |
 | --- | --- |
-| `$photo-edit` | Agree on a preview, edit the full photo set, and verify exports. |
-| `$product-identify` | Identify the product, confirm it with the user, and verify its key specifications independently. |
-| `$listing-write` | Propose styles and draft descriptions from confirmed facts. |
-| `$price-research` | Research comparable asking prices and completed sales for a selected market. |
-| `$listing-prepare` | Coordinate identification, writing, and optional price research. |
+| `$se-background-remove` | Local segmentation, mask review and cutout for approved background changes. |
+| `$se-photo-edit` | Agree on a preview, edit the full photo set, and verify exports. |
+| `$se-product-identify` | Identify the product, confirm it with the user, and verify its key specifications independently. |
+| `$se-listing-write` | Propose styles and draft descriptions from confirmed facts. |
+| `$se-price-research` | Research comparable asking prices and completed sales for a selected market. |
+| `$se-listing-prepare` | Coordinate identification, writing, and optional price research. |
 
 ## Model routing
 
@@ -31,3 +32,9 @@ For product identification and listing preparation, follow [LISTING_PREPARATION.
 
 - Delegate only the work that needs the specialist model or an independent check. Pass relevant facts, settings, and sources in place of repeating completed work. For independent verification, pass the original evidence or identifiers and withhold the initial conclusion until the verifier reports.
 - Use local deterministic tools for image processing, calculations, file operations, and formatting. For visual judgment, start with a reduced-resolution preview and inspect original-resolution crops when fine details matter. Reuse verified product facts, research sources, edit settings, and intermediate results.
+
+<!-- selleasy-background-integration-v1 -->
+## Background removal
+Use `$se-background-remove` (or ask OpenCode for `se-background-remove`) for local object segmentation and mask/cutout generation. The original background remains the default. Integrate approved replacements into `$se-photo-edit` after the lossless developed render and before final framing. Use BiRefNet General first and compare COD on ambiguous edges; preserve all originals and product evidence. See [BACKGROUND_REMOVAL.md](BACKGROUND_REMOVAL.md).
+
+For fresh shell calls use `se-tool.cmd` rather than assuming environment changes persist. Accept explicitly selected loose input files with `--flat-only`; never combine nested listings. For final delivery use `verify_exports.py` through the project Python and retain original hashes, real XMP and separate composite provenance.

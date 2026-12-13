@@ -1,6 +1,7 @@
 ﻿[CmdletBinding()]
 param(
     [switch]$SkipExifTool,
+    [switch]$SkipBackgroundRemoval,
     [string]$OpenCodePath,
     [string]$CodexPath
 )
@@ -241,7 +242,9 @@ if (-not $patchPresent) {
     throw 'Installed photo-xmp is missing the verified Windows output-path patch. Run install.cmd -Repair.'
 }
 
-foreach ($skill in @('photo-edit','product-identify','listing-write','price-research','listing-prepare','photo-xmp-editing','image-manipulation-image-magick')) {
+& $python -X utf8 -I (Join-Path $root 'components/scripts/check_skills.py') --git ([string]$config.git)
+if ($LASTEXITCODE) { throw 'Skill namespace or cross-reference check failed. Apply the source update.' }
+foreach ($skill in @('se-photo-edit','se-product-identify','se-listing-write','se-price-research','se-listing-prepare','se-photo-xmp-editing','se-image-manipulation-image-magick','se-background-remove')) {
     $file = Join-Path $root ".agents/skills/$skill/SKILL.md"
     if (-not (Select-String -LiteralPath $file -Pattern "^name: $skill\s*$" -Quiet)) { throw "Missing skill $skill." }
 }
@@ -249,7 +252,7 @@ foreach ($role in @('visual-market','independent-verifier','complex-review')) {
     if (-not (Test-Path -LiteralPath (Join-Path $root ".codex/agents/$role.toml"))) { throw "Missing role $role." }
     if (-not (Test-Path -LiteralPath (Join-Path $root ".opencode/agents/$role.md"))) { throw "Missing OpenCode role $role." }
 }
-foreach ($file in @('AGENTS.md', '.codex/config.toml', 'PHOTO_EDITING.md', 'LISTING_PREPARATION.md')) {
+foreach ($file in @('AGENTS.md', '.codex/config.toml', 'PHOTO_EDITING.md', 'LISTING_PREPARATION.md', 'BACKGROUND_REMOVAL.md')) {
     if (-not (Test-Path -LiteralPath (Join-Path $root $file) -PathType Leaf)) { throw "Missing workflow file $file." }
 }
 foreach ($client in @(@{Name='codex'; Path=$CodexPath}, @{Name='opencode'; Path=$OpenCodePath})) {
@@ -312,4 +315,33 @@ if (-not $SkipExifTool) {
 }
 if ((Get-FileHash -LiteralPath $source).Hash -ne $hash) { throw 'The synthetic original changed.' }
 Write-Host "Passed photo-XMP render, standard JPEG and compression tests. Synthetic files: $smoke" -ForegroundColor Green
+$delivery = Join-Path $smoke 'verified-export'
+New-Item -ItemType Directory -Path $delivery | Out-Null
+Copy-Item -LiteralPath $export -Destination (Join-Path $delivery '001.jpg')
+& $python (Join-Path $root 'components/scripts/verify_exports.py') $delivery
+if ($LASTEXITCODE) { throw 'Final export verifier failed on the actual smoke JPEG.' }
+& $python (Join-Path $root 'tests/test_workflow_tools.py')
+if ($LASTEXITCODE) { throw 'Workflow helper regression tests failed.' }
+& $python -X utf8 -I (Join-Path $root 'components/scripts/run_tool.py') magick -version
+if ($LASTEXITCODE) { throw 'Fresh-process tool dispatcher failed.' }
 if ($SkipExifTool) { Write-Warning 'Partial verification: ExifTool was skipped.' }
+
+
+# Test actual model inference, not just package presence. Existing photo checks
+# run first, so an optional component cannot mask an earlier rendering failure.
+if ($SkipBackgroundRemoval) {
+    Write-Warning 'Partial verification: background removal skipped.'
+} else {
+    $bgPython = Join-Path $root '.selleasy/rembg/Scripts/python.exe'
+    $bgScript = Join-Path $root 'components/scripts/background_removal.py'
+    if (-not (Test-Path -LiteralPath $bgPython -PathType Leaf)) { throw 'Missing isolated background environment. Run install.cmd.' }
+    & ([string]$config.uv) pip check --python $bgPython
+    if ($LASTEXITCODE) { throw 'Background dependency consistency check failed. Run install.cmd.' }
+    & $bgPython -X utf8 (Join-Path $root 'tests/test_background_removal.py')
+    if ($LASTEXITCODE) { throw 'Background helper regression tests failed.' }
+    & $bgPython -X utf8 -I $bgScript smoke
+    if ($LASTEXITCODE) { throw 'BiRefNet CPU smoke test failed. See preceding diagnostic output.' }
+}
+if (-not $SkipBackgroundRemoval -and -not $SkipExifTool) {
+    Write-Host 'All SellEasy doctor checks passed.' -ForegroundColor Green
+}

@@ -1,6 +1,6 @@
 # Product identification and listing preparation
 
-Treat the selected listing as one product and its complete set of original photos. Start from `data/input/<listing>`, including any subfolders. This workflow can run at any stage of photo editing. Use available tools and installed skills where they help, and keep each stage interactive.
+Treat the selected listing as one product and its complete set of original photos. Start from `data/input/<listing>`, including its subfolders, or explicitly confirmed loose files directly under `data/input` as a single listing. Do not include nested listings in the loose-file set. This workflow can run at any stage of photo editing. Use available tools and installed skills where they help, and keep each stage interactive.
 
 ## 1. Identify the product from the originals
 
@@ -49,3 +49,7 @@ Keep asking prices and actual sale prices distinct. If a completed listing hides
 ## 8. Save the approved materials
 
 Save `LISTING.md` in the listing's existing `data/output/<listing>` folder alongside its edited photos. Use that path if the output folder is being created for the first time. Include the verified identification, buyer-relevant specifications, source links, approved description variants, and price research when requested. Carry forward any unresolved uncertainty that matters to a buyer. The listing materials can be saved before the photo edits are ready.
+
+<!-- selleasy-background-integration-v1 -->
+## Optional background removal
+Publication photo work is a separate workflow (`$se-photo-edit` and `$se-background-remove`). A labeled cutout can be an auxiliary visual aid during identification, but all facts, accessories, condition and independent verification must be checked against the originals. Do not automatically edit the photos when preparing text or researching prices.
