@@ -4,14 +4,53 @@
 
 Work on one listing at a time. The user chooses the listing and describes the desired result in everyday language. Codex chooses the editing settings and uses the installed Photo XMP Editing and ImageMagick skills with the local tools.
 
-1. **Review the originals.** Inspect every photo in the selected listing under `data/input`, including its subfolders. Look at lighting, color casts, framing, and the details that show the product's actual condition.
+1. **Review the originals and agree on duplicates.** Run [local duplicate detection](#duplicate-detection-and-selection) on the complete listing before model calls or editing. Inspect the proposed groups and get the user's choice if duplicates exist. Review lighting, framing, and the details that show the product's actual condition.
 2. **Agree on the look.** Discuss what the user wants to see in the listing. Agree on a shared look for brightness, color, contrast, and framing where relevant. Keep the product's real colors, materials, proportions, and visible wear recognizable.
 3. **Show one preview.** Choose a representative original and save a rendered preview under `data/previews/<listing>`. Explain the visible changes briefly so the user can react to the result in plain language.
 4. **Approve the style.** Refine that preview based on feedback. Wait for the user's approval before applying the style to the rest of the set.
-5. **Edit the full set.** Apply the approved look to the remaining originals. Adjust each image independently for its light, orientation, and framing. Include the representative image in the final set, reusing its approved export when it already meets the final settings.
+5. **Edit the selected set.** Apply the approved look to the selected originals, or to all originals if requested. Adjust each image independently for its light, orientation, and framing. Include the representative image in the final set, reusing its approved export when it already meets the final settings.
 6. **Review, order, and save.** Compare the whole edited set for visual consistency and each export against its original for accurate color, shape, surface detail, and visible defects. Check [background integration](#background-integration) when applicable, decide the [publication order](#photo-selection-and-publication-order), and verify the [photo export standard](#photo-export-standard). Save the ordered exports in the listing's existing `data/output/<listing>` folder.
 
 Keep one short record per listing with the approved look, the representative preview, and the render settings. Retain the XMP for each exported photo so individual adjustments can be reproduced from the matching original. Use the existing manual preview and review steps for the next listing.
+
+## Duplicate detection and selection
+
+Run the local scan before asking a visual model to inspect images or doing expensive edits. It uses SHA-256 for exact matches, orientation-normalized pHash and dHash for candidate similarity, and windowed grayscale SSIM to check structure. The scan uses the project's existing Pillow and NumPy. Its cache is keyed by original filenames, content hashes, and thresholds. It creates a numbered contact sheet and `duplicates.json` without changing the originals.
+
+```powershell
+$py = './components/tools/photo-xmp/Scripts/python.exe'
+$scan = @('./components/scripts/photo_selection.py', './data/input/item', './data/previews/item/selection')
+& $py @scan
+```
+
+Treat the numbered groups as candidates until differences have been checked. A local score cannot establish buyer relevance. Use a lightweight visual model only when the contact sheet or a detail crop leaves a meaningful difference unresolved. Preserve separate images for distinctive markings, accessories, configurations, damage, details, or useful alternative angles. Keep unresolved images separate. For large sets, show each numbered contact sheet page. Use `originals` in `duplicates.json` to show the full original relative filenames.
+
+When duplicates are confirmed, present the groups, original filenames, contact sheets, and recommended count. Wait for one of these choices before excluding any photograph:
+
+1. Automatically select the best photograph from each confirmed group.
+2. Let the user select photographs manually by their contact-sheet numbers.
+3. Process all photographs, including duplicates.
+
+Keep the completed selection in the scan's `selection.json`. Record only confirmed groups in `confirmed_groups`, with IDs from the contact sheet. Use the scan's `scan_key`, the selected `option`, and, for option 2, the user's `selected_ids`. Under option 3, keep every original in the editing set regardless of the later publication review. Preserve all originals on disk for every option.
+
+### Automatic quality scoring
+
+Use the ratings below only after the user chooses automatic selection. Score each criterion from 0 to 10. The helper computes the weighted total out of 100 using `sum(score * weight) / 10`.
+
+| Rating key | Criterion | Weight |
+| --- | --- | ---: |
+| `sharpness` | Sharpness and product detail | 30% |
+| `composition` | Composition and product visibility | 25% |
+| `exposure` | Exposure and highlight/shadow detail | 20% |
+| `information` | Informative value and viewing angle | 10% |
+| `color` | Color accuracy and contrast | 10% |
+| `artifacts` | Noise and technical artifacts | 5% |
+
+Pass product regions as an ID-to-box JSON object using `--regions`, for example `{"1":[0.15,0.12,0.91,0.88]}`. The local metrics report sharpness, clipped highlights and shadows, luminance range, and a noise proxy inside the object. Use those signals when scoring technical criteria and inspect product detail crops when a metric is inconclusive. Use visual judgment for framing, completeness, viewing angle, color fidelity, and artifacts that the metrics cannot distinguish. Focus on issues hard to recover through retouching such as motion blur, missed focus, clipped detail, and incomplete product visibility. Ignore replaceable background quality.
+
+After the user chooses option 1, add `ratings` as an ID-to-criteria object and optionally retain `product_boxes` in the same review JSON to record the metrics with the scores. Run the same scan command with `--review <review.json>` to compute and cache the decision. Within two PQS points, prefer sharpness, complete product visibility, and original detail, in that order. The record contains groups, scores, selected and excluded photos, and selection reasons. Keep unique photos outside duplicate groups regardless of their scores.
+
+Use `--thresholds <thresholds.json>` to override `phash`, `dhash`, `ssim`, and the ambiguous hash `margin`. The defaults (`16`, `13`, `0.58`, and `3`) were checked against two Korkmaz sets and synthetic copies of a project original. The SSIM threshold applies to coarse central windows with bounded alignment for modest shifts in framing. Lower hash limits and higher SSIM make grouping stricter. Compare test pairs on original project photos before changing the defaults. Keep thresholds conservative and use borderline pairs for review rather than silently grouping them. If a format cannot be decoded, resolve that frame with local tools before completing the selection. Apply marketplace ordering and sequential output names after editing and quality checks.
 
 ## Background integration
 
