@@ -9,9 +9,21 @@ Work on one listing at a time. The user chooses the listing and describes the de
 3. **Show one preview.** Choose a representative original and save a rendered preview under `data/previews/<listing>`. Explain the visible changes briefly so the user can react to the result in plain language.
 4. **Approve the style.** Refine that preview based on feedback. Wait for the user's approval before applying the style to the rest of the set.
 5. **Edit the full set.** Apply the approved look to the remaining originals. Adjust each image independently for its light, orientation, and framing. Include the representative image in the final set, reusing its approved export when it already meets the final settings.
-6. **Review and save.** Compare the whole edited set for visual consistency. Check each export against its original for accurate color, shape, surface detail, and visible defects. Verify the [photo export standard](#photo-export-standard). Keep the originals in `data/input` and save final JPEGs with their matching XMP sidecars in `data/output/<listing>`. Preserve relative subfolders when needed to keep filenames distinct.
+6. **Review, order, and save.** Compare the whole edited set for visual consistency and each export against its original for accurate color, shape, surface detail, and visible defects. Check [background integration](#background-integration) when applicable, decide the [publication order](#photo-selection-and-publication-order), and verify the [photo export standard](#photo-export-standard). Save the ordered exports in the listing's existing `data/output/<listing>` folder.
 
 Keep one short record per listing with the approved look, the representative preview, and the render settings. Retain the XMP for each exported photo so individual adjustments can be reproduced from the matching original. Use the existing manual preview and review steps for the next listing.
+
+## Background integration
+
+When replacing or modifying a background, review the mask and the composite together. Inspect critical boundaries at original resolution before export, especially where the edge crosses light and dark areas. Correct visible cutout seams, white or dark halos, background color spill, jagged edges, and artificial outlines. Check the corrected boundary again at full resolution.
+
+Adjust the transition to the material and original light. Preserve fine detail, transparency, and reflections. Keep solid edges defined and use softness where the original optics or material call for it. Match lighting direction, tonal transitions, and contact shadows to the new surface so the product looks naturally photographed there. Reject composites with excessive feathering, lost details, or a pasted-on appearance.
+
+## Photo selection and publication order
+
+Review the entire set together and choose the strongest clear photograph of the actual item as the cover. Prioritize frames that show appearance, condition, and value. Sequence overall views, alternate angles, important features, included accessories, labels, markings, and condition details according to the product. Make sure real defects and signs of wear remain clearly documented in the selected set. Recommend excluding redundant, low-quality, or uninformative images and preserve their originals.
+
+Save the selected JPEGs directly in the listing's existing output folder as `001.jpg`, `002.jpg`, `003.jpg`, and so on, with the cover at `001.jpg`. Keep all original filenames and bytes intact. Record the mapping from each numbered output to its original relative path and XMP sidecar in the listing's edit notes. Keep the approved settings or asset references needed to reproduce any background composite. Check the numbered sequence for gaps and review it in order before delivery.
 
 ## Photo export standard
 
@@ -53,8 +65,8 @@ Keep camera files in `data/input`. Save disposable previews in `data/previews` a
 
 ```powershell
 $source = 'data/input/item/photo.jpg'  # Substitute an existing source file.
-$sidecar = 'data/output/item/photo.jpg.xmp'
-$export = 'data/output/item/photo.jpg'
+$sidecar = 'data/output/item/001.jpg.xmp'  # Map to the original in the edit notes.
+$export = 'data/output/item/001.jpg'  # Use 001 when this frame is the cover.
 $preview = 'data/previews/item/photo.jpg'
 $render = 'data/previews/item/photo-render.tif'
 $profilePath = Join-Path $env:WINDIR 'System32/spool/drivers/color/sRGB Color Space Profile.icm'
@@ -80,7 +92,7 @@ magick identify -format '%m %wx%h %[colorspace] %[profile:icc] quality=%Q' $expo
 (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -eq $sourceHash
 ```
 
-Run one command at a time and check each result. The size and hash checks should return `True`. Compare the export with the source at listing size and at 100%. Keep the product's color, texture, proportions and visible wear representative of the item. Restrict changes to capture corrections such as orientation, modest exposure or white balance, and framing. Leave scratches, dents, stains and other condition details visible. Keep the matching original and sidecar together by filename when handing off an editable version.
+Run one command at a time and check each result. The size and hash checks should return `True`. Compare the export with the source at listing size and at 100%. Keep the product's color, texture, proportions and visible wear representative of the item. Use capture corrections such as orientation, modest exposure or white balance, and framing. For an approved background change, follow the background integration checks. Leave scratches, dents, stains and other condition details visible. Include the original-to-export mapping when handing off an editable version.
 
 ## Reinstall or update
 
