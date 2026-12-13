@@ -163,13 +163,25 @@ if (-not $reuse) {
     $success = $false
     try {
         Invoke-CheckedNative $git @('-C',$source,'init','--quiet') 'Git init'
+        # Do not inherit the user's Git line-ending conversion for this checkout.
+        Invoke-CheckedNative $git @('-C',$source,'config','--local','core.autocrlf','false') 'Configure source line endings'
+        Invoke-CheckedNative $git @('-C',$source,'config','--local','core.eol','lf') 'Configure source LF'
         Invoke-CheckedNative $git @('-C',$source,'fetch','--depth=1',[string]$lock.photo_xmp.git,[string]$lock.photo_xmp.revision) 'Fetch pinned photo-xmp'
         Invoke-CheckedNative $git @('-C',$source,'checkout','--detach','FETCH_HEAD') 'Checkout photo-xmp'
         $head = (& $git -C $source rev-parse HEAD | Out-String).Trim()
         if ($LASTEXITCODE -ne 0 -or $head -ne $lock.photo_xmp.revision) { throw 'Unexpected photo-xmp revision.' }
-        Invoke-CheckedNative $git @('-C',$source,'apply','--index','--check',$patch) 'Check Windows patch'
-        Invoke-CheckedNative $git @('-C',$source,'apply','--index',$patch) 'Apply Windows patch'
-        Invoke-CheckedNative $git @('-C',$source,'apply','--reverse','--check',$patch) 'Verify Windows patch'
+        # A patch checked out by Git for Windows can contain CRLF. Normalize
+        # a private copy to LF and UTF-8 without BOM before git apply.
+        # Keep the original patch (and the user's Git settings) unchanged.
+        $normalizedPatch = Join-Path $source '.git/selleasy-windows.patch'
+        $patchText = [System.IO.File]::ReadAllText($patch)
+        $patchText = $patchText.Replace("`r`n", "`n").Replace("`r", "`n")
+        if (-not $patchText.EndsWith("`n")) { $patchText += "`n" }
+        [System.IO.File]::WriteAllText($normalizedPatch, $patchText, [System.Text.UTF8Encoding]::new($false))
+        Write-Host 'Applying Windows path patch (normalized LF, isolated Git checkout)...'
+        Invoke-CheckedNative $git @('-C',$source,'apply','--index','--check',$normalizedPatch) 'Check Windows patch'
+        Invoke-CheckedNative $git @('-C',$source,'apply','--index',$normalizedPatch) 'Apply Windows patch'
+        Invoke-CheckedNative $git @('-C',$source,'apply','--index','--reverse','--check',$normalizedPatch) 'Verify Windows patch'
         $cli = Get-Content -LiteralPath (Join-Path $source 'src/photo_xmp/cli.py') -Raw
         if (-not $cli.Contains('temporary.as_posix()')) { throw 'Windows path patch not present in the checkout.' }
         if (-not $venvOK) {
