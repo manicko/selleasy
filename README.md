@@ -2,39 +2,68 @@
 
 SellEasy is a Windows x64 project for preparing product photographs and classified listings. Image processing and deployment run locally. Codex and OpenCode share the project instructions and skills. Listing research and agent work use the tools available in your signed-in client.
 
-## Install from a private GitHub repository
+## Install or migrate an existing checkout
 
-With Git for Windows installed, clone the private repository using your normal GitHub authentication. Run these commands from the cloned folder in Command Prompt:
+Use Windows 10/11 x64 with WinGet (Microsoft App Installer) and Git for Windows. Clone the repository using your normal GitHub authentication. From the project root in PowerShell:
 
-```bat
-install.cmd
-doctor.cmd
+```powershell
+.\install.cmd
+.\doctor.cmd
 ```
 
-The installer uses Windows PowerShell. It reuses compatible installed Python, uv, and darktable when available. It downloads the pinned uv release if needed, installs Python 3.14 when missing, and restores ImageMagick, ExifTool, darktable, and the patched `photo-xmp` environment. It uses a checksum-verified standalone 7-Zip executable for the ImageMagick archive. Installation needs access to the release hosts and PyPI for uncached dependencies. Downloads, caches, tool binaries, and the virtual environment stay outside Git. The installer creates empty data folders on a fresh checkout. It preserves any existing files in them.
+The installer checks existing executable versions, then uses WinGet only for missing or incompatible required native tools. It refreshes the current process PATH after installations and searches common installation directories, App Paths, uninstall registrations, Python registrations, and WinGet package directories. Verified absolute paths are saved in `.selleasy/tools.json` (local to this machine). The machine/user PATH is not edited by SellEasy; third-party installers may update it. ImageMagick uses the native x64 Q16-HDRI Inno installer, not the MSIX package.
 
-If the compatible darktable installation is not detected, pass its root with `install.cmd -DarktableDirectory "path to darktable"`. A missing darktable installation uses the official current-user installer. Inspect an incompatible registered installation before changing it. `install.cmd -DownloadDirectory "path to verified archives"` reuses a complete or partial cache of pinned downloads. See [the versioned tool manifest](dependencies/tools.json) and the [Python runtime](dependencies/runtime.txt) and [build locks](dependencies/build.txt).
+| Tool | WinGet ID | Required version |
+| --- | --- | --- |
+| Git | `Git.Git` | Existing working Git, otherwise catalog version |
+| uv | `astral-sh.uv` | 0.11.28 |
+| Python | `Python.Python.3.14` | 3.14.x; install 3.14.0 if missing |
+| darktable | `darktable.darktable` | 5.6.2 |
+| ImageMagick | `ImageMagick.ImageMagick` | 7.1.2-37 Q16-HDRI (WinGet 7.1.2.37) |
+| ExifTool | `OliverBetz.ExifTool` | 13.68 |
 
-`doctor.cmd` checks the pinned tools, locked Python packages, required workflows and skills, and local smoke tests using disposable synthetic images. It also checks for installed client executables by discovery. Model availability and sign-in depend on the chosen client and provider.
+See the [versioned manifest](dependencies/tools.json). The installer does not silently substitute a different version if a pinned package is unavailable. Some package installations, notably native ImageMagick, may require UAC approval. Run as the normal user and let WinGet elevate individual installers when needed. Update Microsoft App Installer if the catalog or command is unsupported.
+
+The Python environment remains at `components/tools/photo-xmp` for compatibility with the workflows and skills. `uv` installs the locked [runtime](dependencies/runtime.txt) and [build](dependencies/build.txt) dependencies from PyPI, and builds `photo-xmp` from its pinned Git revision. A separate Git checkout receives the Windows output-path patch; the actual imported renderer and package versions must pass verification before the install stamp is written. An older unpatched environment is repaired even if its old stamp matches. No manually downloaded archives, 7-Zip, or new upstream fork are required.
+
+Migration does not remove existing portable tools, caches, data, or photos. The old native tool directories are not selected automatically by the new resolver. An incompatible old Python environment is moved aside before recreation; if recreation fails it is restored. Old folders can be reviewed and cleaned manually only after the new doctor succeeds. The existing `.selleasy` and `components/tools` exclusions in `.gitignore` already cover generated state. Do not commit machine-specific paths or installed programs.
+
+To provide a verified tool from a custom installation path:
+
+```powershell
+.\install.cmd -DarktableDirectory 'D:\Apps\darktable' -ExifToolPath 'D:\Apps\ExifTool\ExifTool.exe'
+```
+
+Other overrides: `-ImageMagickPath`, `-PythonPath`, `-UvPath`, `-GitPath`. To explicitly reinstall the project Python package from the pinned source, use `.\install.cmd -Repair`. The previous `-DownloadDirectory` option is obsolete and ignored with a warning.
 
 ## Use Codex or OpenCode
 
-- **Codex.** Open the repository as a trusted project in your [Codex client](https://learn.chatgpt.com/docs/cli). The project configuration supplies the model defaults and specialist roles. Invoke a workflow with `$photo-edit`, `$product-identify`, `$listing-write`, `$price-research`, or `$listing-prepare`.
-- **OpenCode.** Open the repository in [OpenCode](https://opencode.ai/docs/) and connect [OpenCode Go](https://opencode.ai/docs/console/go/) with `/connect`. The project defaults to DeepSeek V4.1 Flash, with Qwen3.8 Flash for unresolved visual cases and GLM-5.3 for engineering blockers. If DeepSeek is absent from the model picker, check whether Global is enabled under Regions in the OpenCode Console. Ask for `@photo-edit` or the `photo-edit` skill and provide the listing folder.
+Install and authenticate your preferred agent client separately. Both are optional for installation and smoke tests.
 
-Install and authenticate your preferred agent client separately. Installation, updates, and smoke tests work with neither client running. Local CLI photo work uses `components/scripts/Use-PhotoTools.ps1` to load the tool paths in the current PowerShell process. Store originals in `data/input/<listing>`. See [photo editing](PHOTO_EDITING.md) and [listing preparation](LISTING_PREPARATION.md).
+- Codex: open the repository as a trusted project in your [Codex client](https://learn.chatgpt.com). Invoke `$photo-edit`, `$product-identify`, `$listing-write`, `$price-research`, or `$listing-prepare`.
+- OpenCode: open the repository in [OpenCode](https://opencode.ai) and connect [OpenCode Go](https://opencode.ai/go) with `/connect`. The project defaults to DeepSeek V4.1 Flash, with Qwen3.8 Flash for unresolved visual cases and GLM-5.3 for engineering blockers. If DeepSeek is absent from the model picker, check whether Global is enabled under Regions in the OpenCode Console. Ask for `@photo-edit` or the `photo-edit` skill and provide the listing folder.
+
+The doctor searches for clients beyond PATH, including WinGet, npm and common install directories, registry and Start menu evidence. It does not confuse installation evidence with authentication or a verified working CLI. Supply `-OpenCodePath` or `-CodexPath` to help discovery of a custom installation. Client absence is not an installation failure.
+
+For local CLI photo work, initialize each new PowerShell process:
+
+```powershell
+& .\components\scripts\Use-PhotoTools.ps1
+photo-xmp doctor
+```
+
+Store originals in `data/input/<listing>`. See [photo editing](PHOTO_EDITING.md) and [listing preparation](LISTING_PREPARATION.md). The listing workflow and skill content are unchanged; the photo editing guide documents the WinGet setup.
 
 ## Update and roll back
 
-Run `git pull --ff-only` from the default branch. Run `install.cmd` again when the dependency lock, installer, or photo-xmp patch changes, then run `doctor.cmd`. Repeated installation reuses the already provisioned tools and a matching Python install stamp.
-
-Each approved release uses a Git tag such as `v1.2.0`. To roll back, use a separate checkout or worktree at the previous tag and run that version's installer and doctor. Open it separately in the client. Listing originals and outputs stay in your current worktree. If distributing a downloadable package, attach it manually to the matching private GitHub Release. Publication requires an authorized GitHub repository and access.
+Run `git pull --ff-only` from the default branch, then `install.cmd` and `doctor.cmd` after dependency changes. Repeat installation reuses compatible installed executables and a verified Python install stamp. To roll back source changes, use a separate checkout at the previous tag; system-installed tools are shared between checkouts and are not automatically downgraded by Git. Keep listing originals and outputs in the current worktree.
 
 ## Troubleshooting
 
-- If a previous run reported `LZMA codec is unsupported`, update with `git pull --ff-only` and rerun `install.cmd`. It reuses the downloaded archive after verifying its checksum and extracts it with the standalone 7-Zip tool.
-- If a previous run stalls in `Expand-Archive` on ExifTool, stop that run, update with `git pull --ff-only`, and rerun `install.cmd`. The updated installer extracts the verified ZIP directly and reports elapsed time. Completed downloads remain available for reuse.
-- A download hash mismatch means the archive differs from the lock. Inspect or replace the cached file with the exact official artifact before retrying.
-- For an outdated or incomplete native tool folder, move the affected directory under `components/tools` to a backup outside the project and rerun the installer. Existing tools from older deployments can require this migration. Back up `components/tools/photo-xmp` and reinstall if the venv is broken.
-- In a managed shell, ExifTool's Windows launcher may be blocked. Run the full doctor in ordinary PowerShell on the destination. `doctor.cmd -SkipExifTool` verifies the remaining checks and explicitly reports the skipped one. If Defender intervenes, stop the affected installation and inspect the named file and detection in Protection History.
-- If the sRGB profile or `fc-match` check fails, verify the standard Windows sRGB ICC profile and installed fonts. Optional local darktable AI masking requires a separate compatible runtime and model. See [darktable AI settings](https://docs.darktable.org/usermanual/5.6/en/preferences-settings/ai/).
+- Missing WinGet: install/update Microsoft App Installer using the official Microsoft Store or WinGet release. If a pinned version cannot be resolved, run `winget show --id <package-id> --exact --versions` and inspect the output. Do not bypass installer hash checks.
+- Tool installed but not discovered: pass its explicit path to `install.cmd`. The resolver checks versions, not just filenames. If the catalog refuses installation because a newer version is already present, review the conflict rather than forcing an uninstall or downgrade.
+- Missing Windows output-path patch: run `install.cmd -Repair`. The `photo-xmp` Git checkout is retained on build failures for inspection.
+- Lossless render failure: `doctor.cmd` reports the location of synthetic test files and `darktable-render.log`. A zero darktable exit alone does not count as a successful render. The doctor verifies TIFF output, JPEG dimensions, color profile, compression limit, metadata and original hash, as well as local duplicate/selection tests and workflow files.
+- darktable 5.6.2 is not on the pinned upstream photo-xmp render-tested list (5.2.1, 5.6.1). The local smoke render remains required. Do not suppress a real conversion or export failure.
+- In a managed shell, ExifTool may be blocked. Use ordinary PowerShell on the destination. `doctor.cmd -SkipExifTool` reports partial verification explicitly. If Defender intervenes, inspect its detection in Protection History; do not disable protection.
+- If sRGB or Fontconfig checks fail, verify the standard Windows sRGB ICC profile and installed fonts. Optional local darktable AI masking requires a compatible runtime and model; it is not installed by this migration.

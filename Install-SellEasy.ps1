@@ -1,645 +1,194 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
-    [string]$DownloadDirectory,
-    [string]$DarktableDirectory
+    [string]$DarktableDirectory,
+    [string]$ImageMagickPath,
+    [string]$ExifToolPath,
+    [string]$PythonPath,
+    [string]$UvPath,
+    [string]$GitPath,
+    [string]$DownloadDirectory, # compatibility with the previous installer
+    [switch]$Repair
 )
-
 $ErrorActionPreference = 'Stop'
-
 if ([Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64') {
-    throw 'The locked dependencies target Windows x64. See README.md.'
+    throw 'SellEasy requires Windows x64.'
 }
-
 $root = $PSScriptRoot
-$deps = Join-Path $root 'dependencies'
-$lock = Get-Content -LiteralPath (Join-Path $deps 'tools.json') -Raw | ConvertFrom-Json
 $tools = Join-Path $root 'components/tools'
 $local = Join-Path $root '.selleasy'
-
-foreach ($directory in @(
-    $tools,
-    $local,
-    (Join-Path $root 'data/input'),
-    (Join-Path $root 'data/output'),
-    (Join-Path $root 'data/previews')
-)) {
-    New-Item -ItemType Directory -Force $directory | Out-Null
+$deps = Join-Path $root 'dependencies'
+$manifest = Join-Path $deps 'tools.json'
+$lock = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
+. (Join-Path $root 'components/scripts/Resolve-PhotoTools.ps1')
+foreach ($dir in @($tools, $local, (Join-Path $root 'data/input'), (Join-Path $root 'data/output'), (Join-Path $root 'data/previews'))) {
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
 }
+if ($DownloadDirectory) { Write-Warning 'DownloadDirectory is obsolete. WinGet and uv manage their own downloads.' }
+Update-SellEasyProcessPath
 
-Get-Command git -ErrorAction Stop | Out-Null
-
-if (-not $DownloadDirectory) {
-    $DownloadDirectory = Join-Path $local 'downloads'
-}
-
-$DownloadDirectory = (
-    New-Item -ItemType Directory -Force $DownloadDirectory
-).FullName
-
-Write-Host "Download and build directory: $DownloadDirectory"
-
-
-# ============================================================
-# Download and verify dependencies
-# ============================================================
-
-function Get-VerifiedArchive($asset) {
-    $file = Join-Path $DownloadDirectory $asset.file
-
-    if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
-        $partial = "$file.partial"
-
-        Write-Host "Downloading $($asset.file)..."
-
-        $curl = Get-Command curl.exe `
-            -CommandType Application `
-            -ErrorAction SilentlyContinue |
-            Select-Object -First 1
-
-        if ($curl) {
-            & $curl.Source `
-                --fail `
-                --location `
-                --show-error `
-                --progress-bar `
-                --connect-timeout 30 `
-                --speed-limit 1024 `
-                --speed-time 90 `
-                --retry 2 `
-                --output $partial `
-                -- $asset.url
-
-            if ($LASTEXITCODE) {
-                throw "Download failed for $($asset.file) (curl exit code $LASTEXITCODE). Rerun install.cmd to retry."
-            }
-        }
-        else {
-            $savedProgress = $ProgressPreference
-
-            try {
-                $ProgressPreference = 'SilentlyContinue'
-
-                Invoke-WebRequest `
-                    -UseBasicParsing `
-                    -Uri $asset.url `
-                    -TimeoutSec 900 `
-                    -OutFile $partial
-            }
-            finally {
-                $ProgressPreference = $savedProgress
-            }
-        }
-
-        if ((Get-FileHash -LiteralPath $partial).Hash -ne $asset.sha256) {
-            throw "SHA-256 mismatch for $($asset.file). Inspect the source before retrying."
-        }
-
-        Move-Item -LiteralPath $partial -Destination $file
-    }
-    elseif ((Get-FileHash -LiteralPath $file).Hash -ne $asset.sha256) {
-        throw "SHA-256 mismatch for $file."
-    }
-    else {
-        Write-Host "Reusing verified $($asset.file)."
-    }
-
-    return $file
-}
-
-
-# ============================================================
-# Fast ZIP extraction using .NET
-# Compatible with Windows PowerShell 5.1
-# ============================================================
-
-function Expand-ZipFast {
-    param(
-        [Parameter(Mandatory = $true)]
-        [string]$Archive,
-
-        [Parameter(Mandatory = $true)]
-        [string]$Destination
-    )
-
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-
-    $zip = Get-Item -LiteralPath $Archive
-    $target = [System.IO.Path]::GetFullPath($Destination)
-
-    if (Test-Path -LiteralPath $target) {
-        throw "ZIP destination already exists: $target"
-    }
-
-    Write-Host ''
-    Write-Host (
-        "Extracting ZIP: {0} ({1:N2} MB)" -f
-        $zip.Name,
-        ($zip.Length / 1MB)
-    ) -ForegroundColor Cyan
-
-    Write-Host "Destination: $target"
-
-    $timer = [System.Diagnostics.Stopwatch]::StartNew()
-
+function Invoke-CheckedNative {
+    param([string]$Executable, [string[]]$Arguments, [string]$Operation)
+    $saved = $ErrorActionPreference
     try {
-        [System.IO.Compression.ZipFile]::ExtractToDirectory(
-            $zip.FullName,
-            $target
-        )
-
-        Write-Host (
-            "ZIP extracted in {0:N2} seconds." -f
-            $timer.Elapsed.TotalSeconds
-        ) -ForegroundColor Green
-    }
-    catch {
-        Write-Warning (
-            "ZIP extraction failed after {0:N2} seconds." -f
-            $timer.Elapsed.TotalSeconds
-        )
-
-        if (Test-Path -LiteralPath $target -PathType Container) {
-            try {
-                Remove-Item `
-                    -LiteralPath $target `
-                    -Recurse `
-                    -Force `
-                    -ErrorAction Stop
-            }
-            catch {
-                Write-Warning "Could not clean temporary directory: $target"
-            }
-        }
-
-        throw
-    }
-    finally {
-        $timer.Stop()
-    }
+        $ErrorActionPreference = 'Continue'
+        & $Executable @Arguments | Out-Host
+        $code = $LASTEXITCODE
+    } finally { $ErrorActionPreference = $saved }
+    if ($code -ne 0) { throw "$Operation failed (exit $code)." }
 }
 
-
-# ============================================================
-# Install native tools from verified archives
-# ============================================================
-
-function Install-Archive(
-    $asset,
-    [string]$folder,
-    [string]$executable
-) {
-    $dest = Join-Path $tools $folder
-
-    $hasRuntime = Test-Path `
-        -LiteralPath (Join-Path $dest $executable) `
-        -PathType Leaf
-
-    $marker = Join-Path $dest '.selleasy-archive'
-
-    if (
-        $hasRuntime -and (
-            -not (Test-Path -LiteralPath $marker) -or
-            (Get-Content -LiteralPath $marker -Raw).Trim() -eq $asset.sha256
-        )
-    ) {
-        return
+$overrides = @{
+    git=$GitPath; uv=$UvPath; python_runtime=$PythonPath;
+    darktable=$DarktableDirectory; imagemagick=$ImageMagickPath; exiftool=$ExifToolPath
+}
+$config = [ordered]@{}
+# Reuse saved custom locations on subsequent runs, but never trust a stale version.
+$configFile = Join-Path $local 'tools.json'
+$previous = $null
+if (Test-Path -LiteralPath $configFile -PathType Leaf) {
+    try { $previous = Get-Content -LiteralPath $configFile -Raw | ConvertFrom-Json } catch { Write-Warning 'Ignoring an invalid local tool configuration.' }
+}
+foreach ($name in @('git','uv','python_runtime','darktable','imagemagick','exiftool')) {
+    $spec = $lock.$name
+    $path = $null
+    if ($overrides[$name]) {
+        $path = Find-SellEasyTool -Name $name -Spec $spec -Root $root -ExplicitPath $overrides[$name]
+    } elseif ($previous -and (Test-SellEasyTool -Path ([string]$previous.$name) -Spec $spec)) {
+        $path = [string]$previous.$name
+    } else {
+        $path = Find-SellEasyTool -Name $name -Spec $spec -Root $root
     }
-
-    if ((Test-Path -LiteralPath $dest) -and -not $hasRuntime) {
-        throw "Inspect the existing incomplete directory $dest."
-    }
-
-    $archive = Get-VerifiedArchive $asset
-
-    $staging = Join-Path $tools (
-        '.staging-' + $folder + '-' + [guid]::NewGuid()
-    )
-
-    $backup = $null
-
-    try {
-        # Extract 7z archives using the verified standalone 7-Zip.
-
-        if ($archive.EndsWith(
-            '.7z',
-            [StringComparison]::OrdinalIgnoreCase
-        )) {
-            $extractor = Get-VerifiedArchive $lock.sevenzip
-
-            New-Item -ItemType Directory $staging | Out-Null
-
-            Write-Host "Extracting $($asset.file) with 7-Zip..."
-
-            & $extractor x $archive "-o$staging" -y -bso0 -bsp0
-
-            if ($LASTEXITCODE) {
-                throw "7-Zip failed to extract $($asset.file) (exit code $LASTEXITCODE)."
-            }
-        }
-
-        # Extract ZIP archives directly through .NET.
-
-        elseif ($archive.EndsWith(
-            '.zip',
-            [StringComparison]::OrdinalIgnoreCase
-        )) {
-            Expand-ZipFast `
-                -Archive $archive `
-                -Destination $staging
-        }
-        else {
-            throw "Unsupported archive format: $archive"
-        }
-
-        # Validate extracted archive layout.
-
-        if (-not (
-            Test-Path `
-                -LiteralPath (Join-Path $staging $executable) `
-                -PathType Leaf
-        )) {
-            throw "Unexpected archive layout for $($asset.file)."
-        }
-
-        # Store verified archive checksum.
-
-        Set-Content `
-            -LiteralPath (Join-Path $staging '.selleasy-archive') `
-            -Value $asset.sha256 `
-            -Encoding ascii
-
-        # Preserve the previous installation.
-
-        if ($hasRuntime) {
-            $backup = Join-Path $tools (
-                '.previous-' + $folder + '-' + [guid]::NewGuid()
-            )
-
-            Move-Item -LiteralPath $dest -Destination $backup
-        }
-
-        # Activate the extracted runtime.
-
+    if (-not $path) {
+        $winget = Get-Command winget.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $winget) { throw 'WinGet is required for missing system tools. Install/update Microsoft App Installer, then rerun install.cmd.' }
+        $version = if ($spec.winget_version) { [string]$spec.winget_version } else { [string]$spec.version }
+        $arguments = @('install','--id',[string]$spec.id,'--exact','--source','winget','--architecture','x64','--silent','--accept-package-agreements','--accept-source-agreements','--disable-interactivity')
+        if ($version) { $arguments += @('--version',$version) }
+        Write-Host "Installing $($spec.id) $version with WinGet..." -ForegroundColor Cyan
+        $saved = $ErrorActionPreference
         try {
-            Move-Item -LiteralPath $staging -Destination $dest
+            $ErrorActionPreference = 'Continue'
+            & $winget.Source @arguments | Out-Host
+            $wingetExit = $LASTEXITCODE
+        } finally { $ErrorActionPreference = $saved }
+        Update-SellEasyProcessPath
+        $path = Find-SellEasyTool -Name $name -Spec $spec -Root $root
+        if (-not $path) {
+            throw "WinGet exit $wingetExit; no compatible $name executable found. Run: winget show --id $($spec.id) --exact --versions. If already installed in a custom location, pass its path to install.cmd. See README.md."
         }
-        catch {
-            if ($backup -and -not (Test-Path -LiteralPath $dest)) {
-                Move-Item -LiteralPath $backup -Destination $dest
-            }
-
-            throw
-        }
+        if ($wingetExit -ne 0) { Write-Warning "WinGet returned $wingetExit, but a compatible executable was verified." }
     }
-    finally {
-        # Remove incomplete staging directories.
-
-        if (Test-Path -LiteralPath $staging -PathType Container) {
-            try {
-                Remove-Item `
-                    -LiteralPath $staging `
-                    -Recurse `
-                    -Force `
-                    -ErrorAction Stop
-            }
-            catch {
-                Write-Warning "Could not clean temporary directory: $staging"
-            }
-        }
-    }
+    $config[$name] = $path
+    Write-Host "Verified $name : $path" -ForegroundColor Green
 }
-
-
-# ============================================================
-# Install or reuse uv
-# ============================================================
-
-$uv = Get-Command uv `
-    -CommandType Application `
-    -ErrorAction SilentlyContinue |
-    Select-Object -First 1
-
-if (
-    $uv -and (
-        (& $uv.Source --version | Out-String) -match (
-            '^uv ' + [regex]::Escape($lock.uv.version) + '\b'
-        )
-    )
-) {
-    $uv = $uv.Source
-}
-else {
-    Install-Archive $lock.uv 'uv' 'uv.exe'
-
-    $uv = Join-Path $tools 'uv/uv.exe'
-}
-
-
-# ============================================================
-# Install or reuse Python
-# ============================================================
-
-$env:UV_PYTHON_INSTALL_DIR = Join-Path $local 'python'
-
-& (Join-Path $root 'components/scripts/Use-PhotoTools.ps1')
-
-Write-Host 'Checking for Python 3.14...'
-
-$savedErrorActionPreference = $ErrorActionPreference
-
-try {
-    # Windows PowerShell may treat redirected native stderr
-    # as a terminating error.
-
-    $ErrorActionPreference = 'Continue'
-
-    $pythonHome = & $uv python find `
-        --no-project `
-        --no-python-downloads `
-        3.14 2>$null
-
-    $pythonFindExit = $LASTEXITCODE
-}
-finally {
-    $ErrorActionPreference = $savedErrorActionPreference
-}
-
-if ($pythonFindExit -ne 0) {
-    Write-Host "Installing Python $($lock.python)..."
-
-    & $uv python install $lock.python
-
-    if ($LASTEXITCODE) {
-        throw 'Could not install managed Python.'
-    }
-
-    $pythonHome = & $uv python find `
-        --no-project `
-        --no-python-downloads `
-        $lock.python
-
-    if ($LASTEXITCODE) {
-        throw 'Could not locate managed Python.'
-    }
-}
-
-
-# ============================================================
-# Install or reuse darktable
-# ============================================================
-
-$darktable = Join-Path $tools 'darktable'
-$darktableCli = Join-Path $darktable 'bin/darktable-cli.exe'
-
-if (-not (Test-Path -LiteralPath $darktableCli)) {
-
-    if (Test-Path -LiteralPath $darktable) {
-        throw "Inspect the existing incomplete directory $darktable."
-    }
-
-    if (-not $DarktableDirectory) {
-        foreach ($scope in @('HKCU:', 'HKLM:')) {
-
-            $appPath = "$scope\Software\Microsoft\Windows\CurrentVersion\App Paths\darktable-cli.exe"
-
-            $registered = Get-Item `
-                -LiteralPath $appPath `
-                -ErrorAction SilentlyContinue
-
-            if ($registered) {
-                $exe = $registered.GetValue('')
-
-                if (
-                    $exe -and
-                    (Test-Path -LiteralPath $exe -PathType Leaf)
-                ) {
-                    $DarktableDirectory = Split-Path -Parent (
-                        Split-Path -Parent $exe
-                    )
-
-                    break
-                }
-            }
-        }
-    }
-
-    if ($DarktableDirectory) {
-
-        $existingCli = Join-Path `
-            $DarktableDirectory `
-            'bin/darktable-cli.exe'
-
-        if (
-            ((& $existingCli --version | Out-String) -notmatch '\b5\.6\.2\b') -or
-            $LASTEXITCODE
-        ) {
-            throw 'The supplied darktable installation must be version 5.6.2.'
-        }
-
-        foreach ($part in @('bin', 'lib', 'share')) {
-
-            if (-not (
-                Test-Path `
-                    -LiteralPath (Join-Path $DarktableDirectory $part) `
-                    -PathType Container
-            )) {
-                throw "The supplied darktable directory is missing $part."
-            }
-        }
-
-        New-Item -ItemType Directory $darktable | Out-Null
-
-        Write-Host 'Copying the existing darktable runtime...'
-
-        foreach ($part in @('bin', 'lib', 'share')) {
-            Copy-Item `
-                -LiteralPath (Join-Path $DarktableDirectory $part) `
-                -Destination $darktable `
-                -Recurse
-        }
-    }
-    else {
-        $installer = Get-VerifiedArchive $lock.darktable
-
-        $installPath = '/DIR="' + $darktable + '"'
-
-        Write-Host 'Installing darktable. The Windows installer may take a few minutes...'
-
-        $process = Start-Process `
-            -FilePath $installer `
-            -WindowStyle Hidden `
-            -ArgumentList @(
-                '/VERYSILENT',
-                '/SUPPRESSMSGBOXES',
-                '/NORESTART',
-                '/CURRENTUSER',
-                '/NOICONS',
-                $installPath
-            ) `
-            -Wait `
-            -PassThru
-
-        if (
-            $process.ExitCode -ne 0 -or
-            -not (Test-Path -LiteralPath $darktableCli)
-        ) {
-            throw "darktable installation failed with exit code $($process.ExitCode)."
-        }
-    }
-}
-
-
-# ============================================================
-# Install ImageMagick
-# ============================================================
-
-Install-Archive $lock.imagemagick 'imagemagick' 'magick.exe'
-
-
-# ============================================================
-# Install ExifTool
-# ZIP extraction now uses .NET instead of Expand-Archive.
-# ============================================================
-
-Install-Archive $lock.exiftool 'exiftool' 'ExifTool.exe'
-
-
-# ============================================================
-# Configure photo-xmp
-# ============================================================
-
+$configObject = [pscustomobject]$config
+Set-SellEasyToolEnvironment -Root $root -Config $configObject
+$git = $config.git
+$uv = $config.uv
+$pythonHome = $config.python_runtime
 $venv = Join-Path $tools 'photo-xmp'
 $python = Join-Path $venv 'Scripts/python.exe'
-
 $runtime = Join-Path $deps 'runtime.txt'
 $constraints = Join-Path $deps 'build.txt'
-
 $patch = Join-Path $tools 'photo-xmp-windows.patch'
 $stamp = Join-Path $venv '.selleasy-lock'
+$currentLock = ('winget-v1', (Get-FileHash -LiteralPath $manifest).Hash, (Get-FileHash -LiteralPath $patch).Hash, (Get-FileHash -LiteralPath $runtime).Hash, (Get-FileHash -LiteralPath $constraints).Hash, $pythonHome) -join ':'
 
-$currentLock = (
-    $lock.photo_xmp.sha256,
-    (Get-FileHash $patch).Hash,
-    (Get-FileHash $runtime).Hash,
-    (Get-FileHash $constraints).Hash
-) -join ':'
+function Test-ExistingVenv {
+    if (-not (Test-Path -LiteralPath $python -PathType Leaf)) { return $false }
+    $saved = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = 'Continue'
+        $result = @'
+import os, sys
+assert sys.version_info[:2] == (3, 14)
+assert sys.prefix != sys.base_prefix
+print(os.path.normcase(os.path.realpath(sys._base_executable)))
+'@ | & $python -I - 2>$null
+        if ($LASTEXITCODE -ne 0) { return $false }
+        $base = [string]($result | Select-Object -Last 1)
+        $expected = & $pythonHome -I -c 'import os,sys; print(os.path.normcase(os.path.realpath(sys.executable)))' 2>$null
+        return ($LASTEXITCODE -eq 0 -and $base.Trim() -ieq ([string]$expected).Trim())
+    } catch { return $false } finally { $ErrorActionPreference = $saved }
+}
 
+function Test-InstalledPhotoXmp {
+    if (-not (Test-Path -LiteralPath $python -PathType Leaf)) { return $false }
+    $saved = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = 'Continue'
+        @'
+import inspect, json, sys
+from pathlib import Path
+from importlib.metadata import version
+from photo_xmp import cli
+root = Path(sys.argv[1])
+expected = dict(line.split('==', 1) for line in (root/'dependencies/runtime.txt').read_text(encoding='utf-8-sig').splitlines() if line.strip() and not line.startswith('#'))
+expected['photo-xmp'] = json.loads((root/'dependencies/tools.json').read_text(encoding='utf-8-sig'))['photo_xmp']['version']
+assert all(version(k) == v for k, v in expected.items()), expected
+assert 'temporary.as_posix()' in inspect.getsource(cli.render), 'Windows output path patch missing'
+assert Path(cli.__file__).resolve().is_relative_to(Path(sys.prefix).resolve()), cli.__file__
+'@ | & $python -I - $root 2>$null | Out-Null
+        if ($LASTEXITCODE -ne 0) { return $false }
+        & $uv pip check --python $python 2>$null | Out-Null
+        return ($LASTEXITCODE -eq 0)
+    } catch { return $false } finally { $ErrorActionPreference = $saved }
+}
 
-# ============================================================
-# Reuse an existing compatible Python environment
-# ============================================================
-
-if (
-    (Test-Path -LiteralPath $python) -and
-    (Test-Path -LiteralPath $stamp) -and
-    ((Get-Content -LiteralPath $stamp -Raw).Trim() -eq $currentLock)
-) {
-    & $uv pip check --python $python
-
-    if ($LASTEXITCODE) {
-        throw 'Existing Python environment is inconsistent. See README.md for repair.'
+$venvOK = Test-ExistingVenv
+$reuse = (-not $Repair -and $venvOK -and (Test-Path -LiteralPath $stamp -PathType Leaf) -and
+    ((Get-Content -LiteralPath $stamp -Raw).Trim() -eq $currentLock) -and (Test-InstalledPhotoXmp))
+if (-not $reuse) {
+    # A real, isolated Git checkout prevents git apply from silently skipping paths
+    # inside the parent SellEasy worktree. No downloaded source ZIP is needed.
+    $source = Join-Path $local ('photo-xmp-build-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $source | Out-Null
+    $backup = $null
+    $success = $false
+    try {
+        Invoke-CheckedNative $git @('-C',$source,'init','--quiet') 'Git init'
+        Invoke-CheckedNative $git @('-C',$source,'fetch','--depth=1',[string]$lock.photo_xmp.git,[string]$lock.photo_xmp.revision) 'Fetch pinned photo-xmp'
+        Invoke-CheckedNative $git @('-C',$source,'checkout','--detach','FETCH_HEAD') 'Checkout photo-xmp'
+        $head = (& $git -C $source rev-parse HEAD | Out-String).Trim()
+        if ($LASTEXITCODE -ne 0 -or $head -ne $lock.photo_xmp.revision) { throw 'Unexpected photo-xmp revision.' }
+        Invoke-CheckedNative $git @('-C',$source,'apply','--index','--check',$patch) 'Check Windows patch'
+        Invoke-CheckedNative $git @('-C',$source,'apply','--index',$patch) 'Apply Windows patch'
+        Invoke-CheckedNative $git @('-C',$source,'apply','--reverse','--check',$patch) 'Verify Windows patch'
+        $cli = Get-Content -LiteralPath (Join-Path $source 'src/photo_xmp/cli.py') -Raw
+        if (-not $cli.Contains('temporary.as_posix()')) { throw 'Windows path patch not present in the checkout.' }
+        if (-not $venvOK) {
+            if (Test-Path -LiteralPath $venv) {
+                $backup = Join-Path $tools ('.previous-photo-xmp-' + [guid]::NewGuid().ToString('N'))
+                Move-Item -LiteralPath $venv -Destination $backup
+                Write-Host "Previous environment backed up to $backup"
+            }
+            Invoke-CheckedNative $uv @('venv','--python',$pythonHome,$venv) 'Create Python environment'
+        }
+        if (Test-Path -LiteralPath $stamp) { Remove-Item -LiteralPath $stamp -Force }
+        Push-Location -LiteralPath $root
+        try {
+            # Relative constraint paths retain compatibility with the pinned build backend.
+            Invoke-CheckedNative $uv @('pip','install','--link-mode','copy','--python',$python,'--build-constraints','./dependencies/build.txt','--requirement','./dependencies/runtime.txt','--reinstall-package','photo-xmp',$source) 'Install photo-xmp'
+        } finally { Pop-Location }
+        if (-not (Test-InstalledPhotoXmp)) { throw 'Installed photo-xmp failed version, patch or dependency verification.' }
+        Set-Content -LiteralPath $stamp -Value $currentLock -Encoding UTF8
+        $success = $true
+    } catch {
+        if ($backup -and (Test-Path -LiteralPath $backup)) {
+            if (Test-Path -LiteralPath $venv) {
+                $failed = Join-Path $tools ('.failed-photo-xmp-' + [guid]::NewGuid().ToString('N'))
+                Move-Item -LiteralPath $venv -Destination $failed
+            }
+            Move-Item -LiteralPath $backup -Destination $venv
+        }
+        Write-Warning "Build files retained for diagnosis: $source"
+        throw
+    } finally {
+        if ($success) { Remove-Item -LiteralPath $source -Recurse -Force -ErrorAction SilentlyContinue }
     }
-
-    Write-Host 'SellEasy dependencies are already installed. Run doctor.cmd.'
-
-    return
-}
-
-
-# ============================================================
-# Download and extract photo-xmp
-# ============================================================
-
-$sourceArchive = Get-VerifiedArchive $lock.photo_xmp
-
-Write-Host 'Preparing photo-xmp and its pinned Python dependencies...'
-
-$build = Join-Path $DownloadDirectory (
-    'photo-xmp-build-' + [guid]::NewGuid()
-)
-
-Expand-ZipFast `
-    -Archive $sourceArchive `
-    -Destination $build
-
-$source = Join-Path $build (
-    'photo-xmp-' + $lock.photo_xmp.revision
-)
-
-
-# ============================================================
-# Apply the Windows compatibility patch
-# ============================================================
-
-git -C $source apply --check $patch
-
-if ($LASTEXITCODE) {
-    throw 'The Windows patch did not match the pinned photo-xmp source.'
-}
-
-git -C $source apply $patch
-
-if ($LASTEXITCODE) {
-    throw 'The Windows patch could not be applied.'
-}
-
-
-# ============================================================
-# Create the Python virtual environment
-# ============================================================
-
-if (-not (Test-Path -LiteralPath $python)) {
-
-    & $uv venv --python $pythonHome $venv
-
-    if ($LASTEXITCODE) {
-        throw 'Could not create the photo-xmp virtual environment.'
-    }
-}
-
-
-# ============================================================
-# Install pinned Python dependencies
-# ============================================================
-
-Push-Location -LiteralPath $root
-
-try {
-    # Keep build constraint paths free of spaces.
-
-    $sourceUri = [uri]::new($source).AbsoluteUri
-
-    & $uv pip install `
-        --link-mode copy `
-        --python './components/tools/photo-xmp/Scripts/python.exe' `
-        --build-constraints './dependencies/build.txt' `
-        --requirement './dependencies/runtime.txt' `
-        --reinstall-package photo-xmp `
-        $sourceUri
-
-    if ($LASTEXITCODE) {
-        throw 'Could not install pinned photo-xmp and its dependencies.'
-    }
-}
-finally {
-    Pop-Location
-}
-
-
-# ============================================================
-# Validate the Python environment
-# ============================================================
-
-& $uv pip check --python $python
-
-if ($LASTEXITCODE) {
-    throw 'Installed Python dependencies failed validation.'
-}
-
-Set-Content `
-    -LiteralPath $stamp `
-    -Value $currentLock `
-    -Encoding ascii
-
-Write-Host ''
-Write-Host 'Setup complete. Run doctor.cmd.' -ForegroundColor Green
+} else { Write-Host 'Reusing verified photo-xmp environment.' }
+# Write local paths only after successful provisioning and package verification.
+$tmp = "$configFile.$([guid]::NewGuid().ToString('N')).tmp"
+$configObject | ConvertTo-Json | Set-Content -LiteralPath $tmp -Encoding UTF8
+Move-Item -LiteralPath $tmp -Destination $configFile -Force
+Write-Host "Setup complete. Tool paths: $configFile. Run doctor.cmd." -ForegroundColor Green

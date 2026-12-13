@@ -6,7 +6,9 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
-& (Join-Path $root 'components/scripts/Use-PhotoTools.ps1')
+& (Join-Path $root 'components/scripts/Use-PhotoTools.ps1') -SkipExifTool:$SkipExifTool
+. (Join-Path $root 'components/scripts/Resolve-PhotoTools.ps1')
+$config = Get-Content -LiteralPath (Join-Path $root '.selleasy/tools.json') -Raw | ConvertFrom-Json
 $tools = Join-Path $root 'components/tools'
 $lock = Get-Content -LiteralPath (Join-Path $root 'dependencies/tools.json') -Raw | ConvertFrom-Json
 
@@ -55,6 +57,7 @@ function Get-ClientDiscovery {
         @($env:APPDATA, 'npm'),
         @($env:LOCALAPPDATA, 'pnpm'),
         @($env:LOCALAPPDATA, 'Microsoft/WinGet/Links'),
+        @($env:ProgramFiles, 'WinGet/Links'),
         @($env:LOCALAPPDATA, 'Microsoft/WindowsApps'),
         @($env:USERPROFILE, 'scoop/shims'),
         @($env:USERPROFILE, "scoop/apps/$Name/current"),
@@ -84,12 +87,15 @@ function Get-ClientDiscovery {
     # Inspect only matching WinGet package folders, not the entire disk.
     foreach ($base in @($env:LOCALAPPDATA, $env:ProgramFiles)) {
         if (-not $base) { continue }
-        $packages = Join-Path $base 'Microsoft/WinGet/Packages'
+        $packages = if ($base -eq $env:ProgramFiles) { Join-Path $base 'WinGet/Packages' } else { Join-Path $base 'Microsoft/WinGet/Packages' }
         if (Test-Path -LiteralPath $packages -PathType Container) {
             foreach ($package in @(Get-ChildItem -LiteralPath $packages -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match [regex]::Escape($Name) })) {
                 $directories.Add($package.FullName)
                 foreach ($child in @(Get-ChildItem -LiteralPath $package.FullName -Directory -ErrorAction SilentlyContinue)) {
                     $directories.Add($child.FullName)
+                }
+                foreach ($fileName in $names) {
+                    foreach ($file in @(Get-ChildItem -LiteralPath $package.FullName -Recurse -File -Filter $fileName -ErrorAction SilentlyContinue)) { $candidates.Add($file.FullName) }
                 }
             }
         }
@@ -169,48 +175,48 @@ function Write-ClientStatus {
     if ($result.Candidates.Count -gt 0) { Write-Host '  Executable discovery only; version and authentication are not tested.' }
 }
 
-Write-Host 'Checking locked native tools...'
-$current = @(
-    @{ Path = (Join-Path $tools 'darktable/bin/darktable-cli.exe'); Flag = '--version'; Version = $lock.darktable.version },
-    @{ Path = (Join-Path $tools 'imagemagick/magick.exe'); Flag = '-version'; Version = $lock.imagemagick.version }
-)
-if (-not $SkipExifTool) {
-    $current += @{ Path = (Join-Path $tools 'exiftool/ExifTool.exe'); Flag = '-ver'; Version = $lock.exiftool.version }
-} else { Write-Warning 'ExifTool execution and metadata read skipped. Check both in ordinary PowerShell.' }
-foreach ($item in $current) {
-    $version = & $item.Path $item.Flag | Out-String
-    if ($LASTEXITCODE -or $version -notmatch [regex]::Escape($item.Version)) {
-        throw "Could not verify $($item.Path) at version $($item.Version)."
+Write-Host 'Checking resolved native tools...'
+foreach ($name in @('git','uv','python_runtime','darktable','imagemagick','exiftool')) {
+    if ($SkipExifTool -and $name -eq 'exiftool') {
+        Write-Warning 'ExifTool execution and metadata read skipped.'
+        continue
     }
-    Write-Host "Verified: $($item.Path) ($($item.Version))"
+    $path = [string]$config.$name
+    $spec = $lock.$name
+    if (-not (Test-SellEasyTool -Path $path -Spec $spec)) { throw "Could not verify $name at $path. Rerun install.cmd." }
+    Write-Host "Verified $name : $path"
 }
 $python = Join-Path $tools 'photo-xmp/Scripts/python.exe'
+if (-not (Test-Path -LiteralPath $python -PathType Leaf)) { throw 'Missing project Python environment. Run install.cmd.' }
 @'
 import json
 import sys
 from importlib.metadata import version
 from pathlib import Path
 deps = Path(sys.argv[1]) / 'dependencies'
-expected = dict(line.split('==', 1) for line in (deps / 'runtime.txt').read_text().splitlines() if line)
+expected = dict(line.split('==', 1) for line in (deps / 'runtime.txt').read_text(encoding='utf-8-sig').splitlines() if line.strip() and not line.startswith('#'))
 expected['photo-xmp'] = json.loads((deps / 'tools.json').read_text(encoding='utf-8-sig'))['photo_xmp']['version']
 actual = {package: version(package) for package in expected}
 if actual != expected:
     raise SystemExit(f'Expected {expected}; installed {actual}')
 print(actual)
-'@ | & $python - $root
+'@ | & $python -I - $root
 if ($LASTEXITCODE) { throw 'Python dependency verification failed.' }
+& ([string]$config.uv) pip check --python $python
+if ($LASTEXITCODE) { throw 'Python dependency consistency check failed.' }
 
 # Check the actual imported module, not only its version or install stamp.
 $patchStatus = @'
 import inspect
 from photo_xmp import cli
-print(int("temporary.as_posix()" in inspect.getsource(cli.render)))
-'@ | & $python -
+from pathlib import Path
+import sys
+print(int("temporary.as_posix()" in inspect.getsource(cli.render) and Path(cli.__file__).resolve().is_relative_to(Path(sys.prefix).resolve())))
+'@ | & $python -I -
 if ($LASTEXITCODE) { throw 'Could not inspect the installed photo-xmp renderer.' }
 $patchPresent = ([string]($patchStatus | Select-Object -Last 1)).Trim() -eq '1'
 if (-not $patchPresent) {
-    Write-Warning 'Expected Windows output-path patch is not present in the imported photo-xmp renderer (or its implementation has changed).'
-    Write-Warning 'If using the pinned source, back up/remove the .selleasy-lock marker and rerun install.cmd.'
+    throw 'Installed photo-xmp is missing the verified Windows output-path patch. Run install.cmd -Repair.'
 }
 
 foreach ($skill in @('photo-edit','product-identify','listing-write','price-research','listing-prepare','photo-xmp-editing','image-manipulation-image-magick')) {
@@ -240,8 +246,8 @@ $render = Join-Path $smoke 'render.tif'
 $renderLog = Join-Path $smoke 'darktable-render.log'
 $export = Join-Path $smoke 'export.jpg'
 $profilePath = Join-Path $env:WINDIR 'System32/spool/drivers/color/sRGB Color Space Profile.icm'
-$magickExe = Join-Path $tools 'imagemagick/magick.exe'
-$darktableCli = Join-Path $tools 'darktable/bin/darktable-cli.exe'
+$magickExe = [string]$config.imagemagick
+$darktableCli = [string]$config.darktable
 $photoXmp = Join-Path $tools 'photo-xmp/Scripts/photo-xmp.exe'
 & $magickExe -size 320x240 'gradient:#455061-#c5b8a1' -type TrueColor $source
 if ($LASTEXITCODE) { throw 'Synthetic fixture failed.' }
@@ -279,7 +285,7 @@ if ($LASTEXITCODE) { throw 'Compression fixture failed.' }
 & $magickExe $noise -profile $profilePath -quality 90 -define jpeg:extent=1000000 $limited
 if ($LASTEXITCODE -or (Get-Item -LiteralPath $limited).Length -gt 1000000) { throw 'JPEG compression limit failed.' }
 if (-not $SkipExifTool) {
-    $meta = & (Join-Path $tools 'exiftool/ExifTool.exe') -s3 -ImageWidth -ImageHeight $export
+    $meta = & ([string]$config.exiftool) -s3 -ImageWidth -ImageHeight $export
     if ($LASTEXITCODE -or ($meta -join ',') -ne '1200,1200') { throw 'ExifTool metadata check failed.' }
 }
 if ((Get-FileHash -LiteralPath $source).Hash -ne $hash) { throw 'The synthetic original changed.' }
