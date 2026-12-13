@@ -176,7 +176,7 @@ function Write-ClientStatus {
 }
 
 Write-Host 'Checking resolved native tools...'
-foreach ($name in @('git','uv','python_runtime','darktable','imagemagick','exiftool')) {
+foreach ($name in @('uv','git','python_runtime','darktable','imagemagick','exiftool')) {
     if ($SkipExifTool -and $name -eq 'exiftool') {
         Write-Warning 'ExifTool execution and metadata read skipped.'
         continue

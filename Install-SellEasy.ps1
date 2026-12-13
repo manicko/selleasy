@@ -48,7 +48,7 @@ $previous = $null
 if (Test-Path -LiteralPath $configFile -PathType Leaf) {
     try { $previous = Get-Content -LiteralPath $configFile -Raw | ConvertFrom-Json } catch { Write-Warning 'Ignoring an invalid local tool configuration.' }
 }
-foreach ($name in @('git','uv','python_runtime','darktable','imagemagick','exiftool')) {
+foreach ($name in @('python_runtime','uv','git','darktable','imagemagick','exiftool')) {
     $spec = $lock.$name
     $path = $null
     if ($overrides[$name]) {
@@ -57,6 +57,21 @@ foreach ($name in @('git','uv','python_runtime','darktable','imagemagick','exift
         $path = [string]$previous.$name
     } else {
         $path = Find-SellEasyTool -Name $name -Spec $spec -Root $root
+    }
+    # Bootstrap uv with standard Python/pip, never with WinGet.
+    if (-not $path -and $name -eq 'uv') {
+        $bootstrap = Join-Path $local 'uv-bootstrap'
+        $bootstrapPython = Join-Path $bootstrap 'Scripts/python.exe'
+        $bootstrapUv = Join-Path $bootstrap 'Scripts/uv.exe'
+        if (-not (Test-SellEasyTool -Path $bootstrapUv -Spec $spec)) {
+            Write-Host "Installing uv $($spec.version) with pip..." -ForegroundColor Cyan
+            Invoke-CheckedNative $config.python_runtime @('-m','venv',$bootstrap) 'Create uv bootstrap environment'
+            Invoke-CheckedNative $bootstrapPython @('-m','pip','install','--disable-pip-version-check','--no-input','--only-binary=:all:','--force-reinstall',("uv==" + $spec.version)) 'Install pinned uv with pip'
+        }
+        if (-not (Test-SellEasyTool -Path $bootstrapUv -Spec $spec)) {
+            throw "pip did not produce the required uv executable: $bootstrapUv"
+        }
+        $path = (Get-Item -LiteralPath $bootstrapUv).FullName
     }
     if (-not $path) {
         $winget = Get-Command winget.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
