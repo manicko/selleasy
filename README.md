@@ -20,7 +20,7 @@ If the compatible darktable installation is not detected, pass its root with `in
 ## Use Codex or OpenCode
 
 - **Codex.** Open the repository as a trusted project in your [Codex client](https://learn.chatgpt.com/docs/cli). The project configuration supplies the model defaults and specialist roles. Invoke a workflow with `$photo-edit`, `$product-identify`, `$listing-write`, `$price-research`, or `$listing-prepare`.
-- **OpenCode.** Open the repository in [OpenCode](https://opencode.ai/docs/). Select models available on your provider. For instance, ask it to use `@photo-edit` or to load the `photo-edit` skill, and provide the listing folder. The OpenCode roles use the native project agent files and your provider's model configuration.
+- **OpenCode.** Open the repository in [OpenCode](https://opencode.ai/docs/) and connect [OpenCode Go](https://opencode.ai/docs/console/go/) with `/connect`. The project defaults to DeepSeek V4.1 Flash, with Qwen3.8 Flash for unresolved visual cases and GLM-5.3 for engineering blockers. If DeepSeek is absent from the model picker, check whether Global is enabled under Regions in the OpenCode Console. Ask for `@photo-edit` or the `photo-edit` skill and provide the listing folder.
 
 Install and authenticate your preferred agent client separately. Installation, updates, and smoke tests work with neither client running. Local CLI photo work uses `components/scripts/Use-PhotoTools.ps1` to load the tool paths in the current PowerShell process. Store originals in `data/input/<listing>`. See [photo editing](PHOTO_EDITING.md) and [listing preparation](LISTING_PREPARATION.md).
 
