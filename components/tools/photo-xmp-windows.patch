@@ -1,0 +1,12 @@
+diff --git a/src/photo_xmp/cli.py b/src/photo_xmp/cli.py
+--- a/src/photo_xmp/cli.py
++++ b/src/photo_xmp/cli.py
+@@ -1180,5 +1180,7 @@
+     active_config = Path(temporary_config.name) if temporary_config else config_dir
+     resolved_executable = resolve_darktable_executable(executable)
++    # darktable expands its output argument as a pattern and treats backslashes
++    # as escapes. Forward slashes also work as Windows path separators.
+     command = [
+-        str(resolved_executable), str(source), str(xmp), str(temporary), "--width", str(width),
++        str(resolved_executable), str(source), str(xmp), temporary.as_posix(), "--width", str(width),
+         "--height", str(height), "--hq", "true" if hq else "false", "--core",

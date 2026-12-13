@@ -1,0 +1,38 @@
+{
+  "release": "1.2.0",
+  "platform": "Windows x64",
+  "python": "3.14.0",
+  "uv": {
+    "version": "0.11.28",
+    "file": "uv-x86_64-pc-windows-msvc.zip",
+    "url": "https://github.com/astral-sh/uv/releases/download/0.11.28/uv-x86_64-pc-windows-msvc.zip",
+    "sha256": "0a23463216d09c6a72ff80ef5dc5a795f07dc1575cb84d24596c2f124a441b7b"
+  },
+  "codex": "0.172.0",
+  "opencode": "2.4.2",
+  "darktable": {
+    "version": "5.6.2",
+    "file": "darktable-5.6.2-win64.exe",
+    "url": "https://github.com/darktable-org/darktable/releases/download/release-5.6.2/darktable-5.6.2-win64.exe",
+    "sha256": "7f7a1eabcd0a1b548dcfacac842c8203fc85a4175697fb09f90bb891c8931edd"
+  },
+  "imagemagick": {
+    "version": "7.1.2-37",
+    "file": "ImageMagick-7.1.2-37-portable-Q16-HDRI-x64.7z",
+    "url": "https://github.com/ImageMagick/ImageMagick/releases/download/7.1.2-37/ImageMagick-7.1.2-37-portable-Q16-HDRI-x64.7z",
+    "sha256": "efe507dee40f77dda50187f3bcf9313ca0cd9f1414fa04aab24dcd09e63c81a8"
+  },
+  "exiftool": {
+    "version": "13.68",
+    "file": "exiftool-oliver-13.68_64.zip",
+    "url": "https://oliverbetz.de/cms/files/Artikel/ExifTool-for-Windows/exiftool-13.68_64.zip",
+    "sha256": "dc4baa1618be2f9d51bfa361e2a173b7b4a37709cedd1dc191b9c1ec81c3887b"
+  },
+  "photo_xmp": {
+    "version": "0.1.1",
+    "revision": "bbb3df1dcd5a5ad03543b5931d271ea5f155461f",
+    "file": "photo-xmp.zip",
+    "url": "https://codeload.github.com/f1shh/photo-xmp/zip/bbb3df1dcd5a5ad03543b5931d271ea5f155461f",
+    "sha256": "5b7d80e99fe2e0b6d2341f85da56008354ba16897a49f16e3be5f2b3e9ec7064"
+  }
+}

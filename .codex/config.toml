@@ -1,0 +1,7 @@
+model = "gpt-6-luna"
+model_reasoning_effort = "low"
+service_tier = "default"
+
+[agents]
+default_subagent_model = "gpt-6-luna"
+default_subagent_reasoning_effort = "low"

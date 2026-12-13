@@ -1,0 +1,4 @@
+interface:
+  display_name: "Photo XMP Editing"
+  short_description: "参考图或风格驱动的 XMP 分阶段修图、创意调色与验收"
+  default_prompt: "Use $photo-xmp-editing to develop and creatively color-grade this photo with an editable darktable XMP workflow, following my reference, requested style, and intensity."

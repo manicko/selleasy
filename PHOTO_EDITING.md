@@ -64,6 +64,8 @@ Review the entire set together and choose the strongest clear photograph of the 
 
 Save the selected JPEGs directly in the listing's existing output folder as `001.jpg`, `002.jpg`, `003.jpg`, and so on, with the cover at `001.jpg`. Keep all original filenames and bytes intact. Record the mapping from each numbered output to its original relative path and XMP sidecar in the listing's edit notes. Keep the approved settings or asset references needed to reproduce any background composite. Check the numbered sequence for gaps and review it in order before delivery.
 
+Deliver the photo set directly in the listing's output folder, with the numbered JPEGs, matching XMP sidecars, and edit notes. Do not create ZIP files or other archives for photo delivery.
+
 ## Photo export standard
 
 | Setting | Default |
@@ -81,7 +83,7 @@ Render the XMP to a lossless working file. Encode the final JPEG at quality 90. 
 ## Start a PowerShell session
 
 ```powershell
-Set-Location C:\py_dev\selleasy
+# Open PowerShell in the SellEasy repository root.
 & .\components\scripts\Use-PhotoTools.ps1
 photo-xmp doctor
 ```
@@ -140,7 +142,7 @@ Run one command at a time and check each result. The size and hash checks should
 3. From Selleasy in PowerShell, apply the included patch to a clean checkout of the pinned `photo-xmp` source. Reuse Python and `uv` to build the isolated environment. The installed Python runtime dependencies are NumPy 2.5.5 and Pillow 13.0.0. [photo-xmp source](https://github.com/f1shh/photo-xmp/tree/bbb3df1dcd5a5ad03543b5931d271ea5f155461f)
 
    ```powershell
-   $cliSource = 'C:\path\to\pinned\photo-xmp'
+   $cliSource = './pinned-photo-xmp'
    $patch = (Resolve-Path .\components\tools\photo-xmp-windows.patch).Path
    git -C $cliSource apply $patch
    uv venv --python 3.14 .\components\tools\photo-xmp
