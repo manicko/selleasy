@@ -5,13 +5,27 @@
 Work on one listing at a time. The user chooses the listing and describes the desired result in everyday language. Codex chooses the editing settings and uses the installed Photo XMP Editing and ImageMagick skills with the local tools.
 
 1. **Review the originals and agree on duplicates.** Run [local duplicate detection](#duplicate-detection-and-selection) on the complete listing before model calls or editing. Inspect the proposed groups and get the user's choice if duplicates exist. Review lighting, framing, and the details that show the product's actual condition.
-2. **Agree on the look.** Discuss what the user wants to see in the listing. Agree on a shared look for brightness, color, contrast, and framing where relevant. Keep the product's real colors, materials, proportions, and visible wear recognizable.
+2. **Agree on the look.** Use [Rich Natural](#rich-natural-default-style) by default. Discuss the desired brightness, color, contrast, and framing with the user and follow any specific brief. Keep the product's real colors, materials, proportions, and visible wear recognizable.
 3. **Show one preview.** Choose a representative original and save a rendered preview under `data/previews/<listing>`. Explain the visible changes briefly so the user can react to the result in plain language.
 4. **Approve the style.** Refine that preview based on feedback. Wait for the user's approval before applying the style to the rest of the set.
 5. **Edit the selected set.** Apply the approved look to the selected originals, or to all originals if requested. Adjust each image independently for its light, orientation, and framing. Include the representative image in the final set, reusing its approved export when it already meets the final settings.
 6. **Review, order, and save.** Compare the whole edited set for visual consistency and each export against its original for accurate color, shape, surface detail, and visible defects. Check [background integration](#background-integration) when applicable, decide the [publication order](#photo-selection-and-publication-order), and verify the [photo export standard](#photo-export-standard). Save the ordered exports in the listing's existing `data/output/<listing>` folder.
 
 Keep one short record per listing with the approved look, the representative preview, and the render settings. Retain the XMP for each exported photo so individual adjustments can be reproduced from the matching original. Use the existing manual preview and review steps for the next listing.
+
+## Rich Natural default style
+
+Aim for the appearance of a product photographed under excellent lighting. Develop the original pixels with local, non-generative tools, primarily darktable for reversible XMP adjustments and ImageMagick for framing checks and export. Preserve the product's geometry, material, texture, markings, actual colors, and visible condition. Any background change follows the user's separately approved brief and the [background integration checks](#background-integration).
+
+| Area | What to aim for |
+| --- | --- |
+| Light and tone | Balance exposure, add expressive midtone contrast, keep deep shadows readable, and roll off highlights softly. Preserve believable light direction and smooth gradients. |
+| Color | Correct capture color casts and enhance muted colors selectively. Keep neutral areas and product colors credible. |
+| Detail and depth | Add restrained microcontrast and sharpening where the source has real texture. Use subtle tonal separation from the existing background when the product needs more definition. |
+
+Check for excessive saturation, artificial HDR, washed-out color, clipped highlights, crushed shadows, edge halos, harsh sharpening, plastic texture, and color shifts. Use the original as the reference for markings, materials, wear, and fine detail. Keep product reconstruction and replacement pixels out of the workflow.
+
+Build one representative preview and compare it with its original at listing size and in detail crops where needed. If the result still feels flat, dull, or visually weak, refine the responsible adjustment and compare again before showing it for approval. After approval, transfer the visual intent across the set and adjust each frame for its own light, color, and detail. Record the XMP and shared appearance in the edit notes so the result can be reproduced.
 
 ## Duplicate detection and selection
 

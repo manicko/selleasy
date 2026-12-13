@@ -1,15 +1,15 @@
 ---
 name: photo-edit
-description: Edit a Selleasy listing's original photos in a consistent visual style, checking background integration and delivering numbered photos in marketplace publication order. Use for photo editing, retouching, or preparing a listing's photo set.
+description: Edit a Selleasy listing's original photos with the Rich Natural default style, check background integration, and deliver numbered marketplace exports. Use for photo editing, retouching, or preparing a listing's photo set.
 ---
 
 # Edit listing photos
 
 Resolve one listing under `data/input` and read the listing workflow, duplicate selection, and export standard in the project's `PHOTO_EDITING.md`. Run `components/scripts/photo_selection.py` with the project Python before calling a visual model or editing. Resolve candidate groups conservatively and protect every distinctive detail. When duplicates are confirmed, show the numbered contact sheet and groups, and wait for the user's choice of automatic selection, manual selection, or processing all photos. Apply PQS after automatic selection is approved and save the selection record.
 
-Discuss the desired look in plain language and wait for approval of one representative preview before editing the remaining selected photos. Process all originals when the user chose that option.
+Start from the [Rich Natural default](../../../PHOTO_EDITING.md#rich-natural-default-style) unless the user specifies another look. Build the appearance from the original pixels using local, non-generative adjustments. Compare a representative preview with its original and refine it if it still looks flat or dull. Wait for approval before editing the remaining selected photos. Process all originals when the user chose that option.
 
-Load `components/scripts/Use-PhotoTools.ps1` in the active PowerShell process. Use the installed `photo-xmp-editing` skill for reversible edits and the installed `image-manipulation-image-magick` skill for framing checks and final exports. Preserve the item's appearance and condition. Apply the approved look with per-frame corrections.
+Load `components/scripts/Use-PhotoTools.ps1` in the active PowerShell process. Use darktable through the installed `photo-xmp-editing` skill for reversible adjustments and the installed `image-manipulation-image-magick` skill for local framing checks and exports. Preserve the item's geometry, materials, real colors, markings, and condition. Apply the approved appearance with per-frame corrections.
 
 For background changes, follow the guide's background integration checks. Inspect the mask and critical boundaries at original resolution. Refine them for the material, detail, and lighting. Correct visible seams, halos, spill, jagged edges, or unnatural contact shadows before accepting the export.
 
