@@ -1,0 +1,114 @@
+# Selleasy local photo editing
+
+## Listing photo workflow
+
+Work on one listing at a time. The user chooses the listing and describes the desired result in everyday language. Codex chooses the editing settings and uses the installed Photo XMP Editing and ImageMagick skills with the local tools.
+
+1. **Review the originals.** Inspect every photo in the selected listing under `data/input`, including its subfolders. Look at lighting, color casts, framing, and the details that show the product's actual condition.
+2. **Agree on the look.** Discuss what the user wants to see in the listing. Agree on a shared look for brightness, color, contrast, and framing where relevant. Keep the product's real colors, materials, proportions, and visible wear recognizable.
+3. **Show one preview.** Choose a representative original and save a rendered preview under `data/previews/<listing>`. Explain the visible changes briefly so the user can react to the result in plain language.
+4. **Approve the style.** Refine that preview based on feedback. Wait for the user's approval before applying the style to the rest of the set.
+5. **Edit the full set.** Apply the approved look to the remaining originals. Adjust each image independently for its light, orientation, and framing. Include the representative image in the final set, reusing its approved export when it already meets the final settings.
+6. **Review and save.** Compare the whole edited set for visual consistency. Check each export against its original for accurate color, shape, surface detail, and visible defects. Verify the [photo export standard](#photo-export-standard). Keep the originals in `data/input` and save final JPEGs with their matching XMP sidecars in `data/output/<listing>`. Preserve relative subfolders when needed to keep filenames distinct.
+
+Keep one short record per listing with the approved look, the representative preview, and the render settings. Retain the XMP for each exported photo so individual adjustments can be reproduced from the matching original. Use the existing manual preview and review steps for the next listing.
+
+## Photo export standard
+
+| Setting | Default |
+| --- | --- |
+| Aspect ratio | 1:1 |
+| Target dimensions | 1200 × 1200 px |
+| Format | JPEG with an embedded sRGB profile |
+| Starting JPEG quality | 90 |
+| Maximum file size | 1 MB per image (1,000,000 bytes) |
+
+Use the approved preview to set the subject scale, placement, and margins for the set. Apply a square crop only if essential details fit. When the square needs more room, use an approved canvas margin or preserve the original framing as an exception. Keep the product's proportions intact. Downsize large photos and preserve the native pixel size of smaller photos inside any added margin. Allow a different aspect ratio or resolution for detail views and marketplace requirements. Record exceptions and apply the file size limit or the marketplace's stricter limit.
+
+Render the XMP to a lossless working file. Encode the final JPEG at quality 90. If it exceeds the limit, use ImageMagick's `jpeg:extent` to fit the limit from the same working file. Check the actual byte count, dimensions, format, color profile, and visible detail. If compression visibly damages important detail, consider a smaller export that preserves the framing and review it against the original. Record the final dimensions and encoding settings with the listing's XMP sidecars.
+
+## Start a PowerShell session
+
+```powershell
+Set-Location C:\py_dev\selleasy
+& .\components\scripts\Use-PhotoTools.ps1
+photo-xmp doctor
+```
+
+Run the setup script once per PowerShell process. It locates the project tools, configures Fontconfig and enables UTF-8 for Python paths and output. Invoke `$photo-edit` from a Codex session opened in this project to follow the listing workflow using the installed Photo XMP Editing and ImageMagick skills.
+
+| Installed component | Version or revision | Location |
+| --- | --- | --- |
+| Photo XMP Editing | `812a674f1c8fd55c7d40c49e15a4ecfba8d269ff` | `.agents/skills/photo-xmp-editing` |
+| ImageMagick skill | `661f6a79af554bc8dde726805b757a35b3a6224a` | `.agents/skills/image-manipulation-image-magick` |
+| `photo-xmp` | 0.1.1 at `bbb3df1dcd5a5ad03543b5931d271ea5f155461f` with the Windows export path fix | `components/tools/photo-xmp` |
+| darktable and its bundled Fontconfig | 5.6.2, Windows x64 | `components/tools/darktable` |
+| ImageMagick | 7.1.2-37 Q16-HDRI, portable Windows x64 | `components/tools/imagemagick` |
+| ExifTool | 13.68, Oliver Betz's portable Windows x64 build | `components/tools/exiftool` |
+| Python and `uv` | Existing Python 3.14.0 and `uv` 0.11.28 | Reused from Windows |
+
+## Command reference for an individual frame
+
+Keep camera files in `data/input`. Save disposable previews in `data/previews` and accepted JPEGs and XMP sidecars in `data/output`. Quote paths with spaces. Use a fresh destination name when revising an edit.
+
+```powershell
+$source = 'data/input/item/photo.jpg'  # Substitute an existing source file.
+$sidecar = 'data/output/item/photo.jpg.xmp'
+$export = 'data/output/item/photo.jpg'
+$preview = 'data/previews/item/photo.jpg'
+$render = 'data/previews/item/photo-render.tif'
+$profilePath = Join-Path $env:WINDIR 'System32/spool/drivers/color/sRGB Color Space Profile.icm'
+New-Item -ItemType Directory -Force 'data/output/item', 'data/previews/item' | Out-Null
+
+$sourceHash = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash
+exiftool -ImageWidth -ImageHeight -Orientation -ICC_Profile:ProfileDescription $source
+magick $source -auto-orient -resize '1200x1200>' -quality 90 $preview
+
+# Example adjustment for a photo that is slightly underexposed.
+photo-xmp edit exposure --source $source --exposure 0.10 --output $sidecar
+photo-xmp validate $sidecar
+photo-xmp render --source $source --xmp $sidecar --output $render --fresh-config
+
+# Use this framing when a centered layout with a neutral margin is approved.
+$framing = @('-resize', '1200x1200>', '-background', '#eeeeee', '-gravity', 'center', '-extent', '1200x1200')
+magick $render -auto-orient -profile $profilePath @framing -quality 90 $export
+if ((Get-Item -LiteralPath $export).Length -gt 1000000) {
+    magick $render -auto-orient -profile $profilePath @framing -quality 90 -define jpeg:extent=1000000 $export
+}
+magick identify -format '%m %wx%h %[colorspace] %[profile:icc] quality=%Q' $export
+(Get-Item -LiteralPath $export).Length -le 1000000
+(Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash -eq $sourceHash
+```
+
+Run one command at a time and check each result. The size and hash checks should return `True`. Compare the export with the source at listing size and at 100%. Keep the product's color, texture, proportions and visible wear representative of the item. Restrict changes to capture corrections such as orientation, modest exposure or white balance, and framing. Leave scratches, dents, stains and other condition details visible. Keep the matching original and sidecar together by filename when handing off an editable version.
+
+## Reinstall or update
+
+1. Copy the complete skill directories from the pinned upstream revisions into `.agents/skills` with their license files. [Photo XMP Editing source](https://github.com/f1shh/my-skills/tree/812a674f1c8fd55c7d40c49e15a4ecfba8d269ff) · [ImageMagick skill source](https://github.com/github/awesome-copilot/tree/661f6a79af554bc8dde726805b757a35b3a6224a/skills/image-manipulation-image-magick)
+2. Install darktable in `components/tools/darktable` using the official Windows x64 installer in current-user mode. Extract the ImageMagick and ExifTool archives into the locations in the table so `magick.exe` and `ExifTool.exe` sit directly in their respective folders. Keep `exiftool_files` beside `ExifTool.exe`. [darktable Windows release](https://github.com/darktable-org/darktable/releases/tag/release-5.6.2) · [ImageMagick releases](https://github.com/ImageMagick/ImageMagick/releases/tag/7.1.2-37) · [ExifTool portable release](https://oliverbetz.de/pages/Artikel/ExifTool-for-Windows)
+3. From Selleasy in PowerShell, apply the included patch to a clean checkout of the pinned `photo-xmp` source. Reuse Python and `uv` to build the isolated environment. The installed Python runtime dependencies are NumPy 2.5.5 and Pillow 13.0.0. [photo-xmp source](https://github.com/f1shh/photo-xmp/tree/bbb3df1dcd5a5ad03543b5931d271ea5f155461f)
+
+   ```powershell
+   $cliSource = 'C:\path\to\pinned\photo-xmp'
+   $patch = (Resolve-Path .\components\tools\photo-xmp-windows.patch).Path
+   git -C $cliSource apply $patch
+   uv venv --python 3.14 .\components\tools\photo-xmp
+   $venvPython = '.\components\tools\photo-xmp\Scripts\python.exe'
+   uv pip install --python $venvPython $cliSource 'numpy==2.5.5' 'pillow==13.0.0'
+   ```
+
+4. Load `Use-PhotoTools.ps1`, run `photo-xmp doctor` and repeat the edit, validation and render on a disposable image. Review an update's render behavior before using it on a listing.
+
+| Download used | SHA-256 |
+| --- | --- |
+| `darktable-5.6.2-win64.exe` | `7f7a1eabcd0a1b548dcfacac842c8203fc85a4175697fb09f90bb891c8931edd` |
+| `ImageMagick-7.1.2-37-portable-Q16-HDRI-x64.7z` | `efe507dee40f77dda50187f3bcf9313ca0cd9f1414fa04aab24dcd09e63c81a8` |
+| `exiftool-13.68_64.zip` from Oliver Betz | `dc4baa1618be2f9d51bfa361e2a173b7b4a37709cedd1dc191b9c1ec81c3887b` |
+
+## Verification and limits
+
+- ImageMagick identified a 320 × 240 JPEG, converted it to a 120 × 90 PNG preview, and rendered a Chinese caption using the existing Microsoft YaHei font. To annotate with a font file, use `fc-match -f '%{file}' 'sans-serif:lang=zh-cn'` and pass the forward-slash path to `magick -font`.
+- Photo XMP Editing authored and validated an exposure sidecar. Darktable rendered a 320 × 240 JPEG with an embedded sRGB profile and measurably increased brightness. A copied product JPEG in a Cyrillic directory exported at 1800 × 4000 with its EXIF rotation applied and an embedded sRGB profile. The source fixture, product copy and all 40 original product photos matched their SHA-256 checks.
+- The pinned `photo-xmp` lists darktable 5.2.1 and 5.6.1 as upstream-tested versions, so its doctor flags 5.6.2 as untested. The Windows patch passes forward slashes to darktable's export path parser, which treats backslashes as escapes. Both upstream skill directories retain their original skill content.
+- ExifTool read JPEG dimensions and the embedded sRGB profile in regular Windows PowerShell. The managed sandbox blocked its launcher with a Windows DLL relocation error. Use regular PowerShell for ExifTool metadata reads when that happens. In the sandbox, `magick identify -format '%wx%h %[orientation] %[profiles]'` can check basic image properties.
+- Standard edits, exports and previews run locally. First-time installation and uncached `uv` helpers may need an internet connection to fetch packages. For an already cached helper, `uv --offline run --script <helper.py>` uses local dependencies. Prompted AI masks and the external G’MIC CLI were outside this setup.
