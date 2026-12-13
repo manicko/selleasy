@@ -33,6 +33,7 @@ Each approved release uses a Git tag such as `v1.2.0`. To roll back, use a separ
 ## Troubleshooting
 
 - If a previous run reported `LZMA codec is unsupported`, update with `git pull --ff-only` and rerun `install.cmd`. It reuses the downloaded archive after verifying its checksum and extracts it with the standalone 7-Zip tool.
+- If a previous run stalls in `Expand-Archive` on ExifTool, stop that run, update with `git pull --ff-only`, and rerun `install.cmd`. The updated installer extracts the verified ZIP directly and reports elapsed time. Completed downloads remain available for reuse.
 - A download hash mismatch means the archive differs from the lock. Inspect or replace the cached file with the exact official artifact before retrying.
 - For an outdated or incomplete native tool folder, move the affected directory under `components/tools` to a backup outside the project and rerun the installer. Existing tools from older deployments can require this migration. Back up `components/tools/photo-xmp` and reinstall if the venv is broken.
 - In a managed shell, ExifTool's Windows launcher may be blocked. Run the full doctor in ordinary PowerShell on the destination. `doctor.cmd -SkipExifTool` verifies the remaining checks and explicitly reports the skipped one. If Defender intervenes, stop the affected installation and inspect the named file and detection in Protection History.
