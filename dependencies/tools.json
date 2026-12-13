@@ -22,6 +22,12 @@
     "url": "https://github.com/ImageMagick/ImageMagick/releases/download/7.1.2-37/ImageMagick-7.1.2-37-portable-Q16-HDRI-x64.7z",
     "sha256": "efe507dee40f77dda50187f3bcf9313ca0cd9f1414fa04aab24dcd09e63c81a8"
   },
+  "sevenzip": {
+    "version": "26.06",
+    "file": "7zr-26.06.exe",
+    "url": "https://github.com/ip7z/7zip/releases/download/26.06/7zr.exe",
+    "sha256": "e80db2dad715a6c5adabe292d31ed54e11f4e9b99ca349827b50573b175891bc"
+  },
   "exiftool": {
     "version": "13.68",
     "file": "exiftool-oliver-13.68_64.zip",

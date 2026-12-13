@@ -11,7 +11,7 @@ install.cmd
 doctor.cmd
 ```
 
-The installer uses Windows PowerShell and Windows tar. It reuses compatible installed Python, uv, and darktable when available. It downloads the pinned uv release if needed, installs Python 3.14 when missing, and restores ImageMagick, ExifTool, darktable, and the patched `photo-xmp` environment. Installation needs access to the release hosts and PyPI for uncached dependencies. Downloads, caches, tool binaries, and the virtual environment stay outside Git. The installer creates empty data folders on a fresh checkout. It preserves any existing files in them.
+The installer uses Windows PowerShell. It reuses compatible installed Python, uv, and darktable when available. It downloads the pinned uv release if needed, installs Python 3.14 when missing, and restores ImageMagick, ExifTool, darktable, and the patched `photo-xmp` environment. It uses a checksum-verified standalone 7-Zip executable for the ImageMagick archive. Installation needs access to the release hosts and PyPI for uncached dependencies. Downloads, caches, tool binaries, and the virtual environment stay outside Git. The installer creates empty data folders on a fresh checkout. It preserves any existing files in them.
 
 If the compatible darktable installation is not detected, pass its root with `install.cmd -DarktableDirectory "path to darktable"`. A missing darktable installation uses the official current-user installer. Inspect an incompatible registered installation before changing it. `install.cmd -DownloadDirectory "path to verified archives"` reuses a complete or partial cache of pinned downloads. See [the versioned tool manifest](dependencies/tools.json) and the [Python runtime](dependencies/runtime.txt) and [build locks](dependencies/build.txt).
 
@@ -32,6 +32,7 @@ Each approved release uses a Git tag such as `v1.2.0`. To roll back, use a separ
 
 ## Troubleshooting
 
+- If a previous run reported `LZMA codec is unsupported`, update with `git pull --ff-only` and rerun `install.cmd`. It reuses the downloaded archive after verifying its checksum and extracts it with the standalone 7-Zip tool.
 - A download hash mismatch means the archive differs from the lock. Inspect or replace the cached file with the exact official artifact before retrying.
 - For an outdated or incomplete native tool folder, move the affected directory under `components/tools` to a backup outside the project and rerun the installer. Existing tools from older deployments can require this migration. Back up `components/tools/photo-xmp` and reinstall if the venv is broken.
 - In a managed shell, ExifTool's Windows launcher may be blocked. Run the full doctor in ordinary PowerShell on the destination. `doctor.cmd -SkipExifTool` verifies the remaining checks and explicitly reports the skipped one. If Defender intervenes, stop the affected installation and inspect the named file and detection in Protection History.

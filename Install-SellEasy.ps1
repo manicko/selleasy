@@ -16,9 +16,7 @@ $local = Join-Path $root '.selleasy'
 foreach ($directory in @($tools, $local, (Join-Path $root 'data/input'), (Join-Path $root 'data/output'), (Join-Path $root 'data/previews'))) {
     New-Item -ItemType Directory -Force $directory | Out-Null
 }
-foreach ($command in @('git', 'tar.exe')) {
-    Get-Command $command -ErrorAction Stop | Out-Null
-}
+Get-Command git -ErrorAction Stop | Out-Null
 
 if (-not $DownloadDirectory) {
     $DownloadDirectory = Join-Path $local 'downloads'
@@ -30,14 +28,26 @@ function Get-VerifiedArchive($asset) {
     $file = Join-Path $DownloadDirectory $asset.file
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
         $partial = "$file.partial"
-        Invoke-WebRequest -UseBasicParsing -Uri $asset.url -OutFile $partial
+        Write-Host "Downloading $($asset.file)..."
+        $curl = Get-Command curl.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($curl) {
+            & $curl.Source --fail --location --show-error --progress-bar --connect-timeout 30 --speed-limit 1024 --speed-time 90 --retry 2 --output $partial -- $asset.url
+            if ($LASTEXITCODE) { throw "Download failed for $($asset.file) (curl exit code $LASTEXITCODE). Rerun install.cmd to retry." }
+        } else {
+            $savedProgress = $ProgressPreference
+            try {
+                $ProgressPreference = 'SilentlyContinue'
+                Invoke-WebRequest -UseBasicParsing -Uri $asset.url -TimeoutSec 900 -OutFile $partial
+            } finally { $ProgressPreference = $savedProgress }
+        }
         if ((Get-FileHash -LiteralPath $partial).Hash -ne $asset.sha256) {
             throw "SHA-256 mismatch for $($asset.file). Inspect the source before retrying."
         }
         Move-Item -LiteralPath $partial -Destination $file
-    }
-    if ((Get-FileHash -LiteralPath $file).Hash -ne $asset.sha256) {
+    } elseif ((Get-FileHash -LiteralPath $file).Hash -ne $asset.sha256) {
         throw "SHA-256 mismatch for $file."
+    } else {
+        Write-Host "Reusing verified $($asset.file)."
     }
     return $file
 }
@@ -52,8 +62,15 @@ function Install-Archive($asset, [string]$folder, [string]$executable) {
     $archive = Get-VerifiedArchive $asset
     $staging = Join-Path $tools ('.staging-' + $folder + '-' + [guid]::NewGuid())
     New-Item -ItemType Directory $staging | Out-Null
-    tar.exe -xf $archive -C $staging
-    if ($LASTEXITCODE -or -not (Test-Path -LiteralPath (Join-Path $staging $executable))) {
+    Write-Host "Extracting $($asset.file)..."
+    if ($archive.EndsWith('.7z', [StringComparison]::OrdinalIgnoreCase)) {
+        $extractor = Get-VerifiedArchive $lock.sevenzip
+        & $extractor x $archive "-o$staging" -y -bso0 -bsp0
+        if ($LASTEXITCODE) { throw "7-Zip failed to extract $($asset.file) (exit code $LASTEXITCODE)." }
+    } else {
+        Expand-Archive -LiteralPath $archive -DestinationPath $staging
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $staging $executable))) {
         throw "Unexpected archive layout for $($asset.file)."
     }
     Set-Content -LiteralPath (Join-Path $staging '.selleasy-archive') -Value $asset.sha256 -Encoding ascii
@@ -78,8 +95,16 @@ if ($uv -and ((& $uv.Source --version | Out-String) -match ('^uv ' + [regex]::Es
 }
 $env:UV_PYTHON_INSTALL_DIR = Join-Path $local 'python'
 & (Join-Path $root 'components/scripts/Use-PhotoTools.ps1')
-$pythonHome = & $uv python find --no-project --no-python-downloads 3.14 2>$null
-if ($LASTEXITCODE -ne 0) {
+Write-Host 'Checking for Python 3.14...'
+$savedErrorActionPreference = $ErrorActionPreference
+try {
+    # Windows PowerShell can turn redirected native stderr into a terminating error.
+    $ErrorActionPreference = 'Continue'
+    $pythonHome = & $uv python find --no-project --no-python-downloads 3.14 2>$null
+    $pythonFindExit = $LASTEXITCODE
+} finally { $ErrorActionPreference = $savedErrorActionPreference }
+if ($pythonFindExit -ne 0) {
+    Write-Host "Installing Python $($lock.python)..."
     & $uv python install $lock.python
     if ($LASTEXITCODE) { throw 'Could not install managed Python.' }
     $pythonHome = & $uv python find --no-project --no-python-downloads $lock.python
@@ -114,12 +139,14 @@ if (-not (Test-Path -LiteralPath $darktableCli)) {
             }
         }
         New-Item -ItemType Directory $darktable | Out-Null
+        Write-Host 'Copying the existing darktable runtime...'
         foreach ($part in @('bin', 'lib', 'share')) {
             Copy-Item -LiteralPath (Join-Path $DarktableDirectory $part) -Destination $darktable -Recurse
         }
     } else {
         $installer = Get-VerifiedArchive $lock.darktable
         $installPath = '/DIR="' + $darktable + '"'
+        Write-Host 'Installing darktable. The Windows installer may take a few minutes...'
         $process = Start-Process -FilePath $installer -WindowStyle Hidden -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER','/NOICONS',$installPath) -Wait -PassThru
         if ($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $darktableCli)) {
             throw "darktable installation failed with exit code $($process.ExitCode)."
@@ -144,6 +171,7 @@ if ((Test-Path -LiteralPath $python) -and (Test-Path -LiteralPath $stamp) -and
     return
 }
 $sourceArchive = Get-VerifiedArchive $lock.photo_xmp
+Write-Host 'Preparing photo-xmp and its pinned Python dependencies...'
 $build = Join-Path $DownloadDirectory ('photo-xmp-build-' + [guid]::NewGuid())
 Expand-Archive -LiteralPath $sourceArchive -DestinationPath $build
 $source = Join-Path $build ('photo-xmp-' + $lock.photo_xmp.revision)
