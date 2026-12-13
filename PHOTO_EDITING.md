@@ -4,7 +4,7 @@
 
 Work on one listing at a time. The user chooses the listing and describes the desired result in everyday language. Codex chooses the editing settings and uses the installed Photo XMP Editing and ImageMagick skills with the local tools.
 
-1. **Review the originals and agree on duplicates.** Run [local duplicate detection](#duplicate-detection-and-selection) on the complete listing before model calls or editing. Inspect the proposed groups and get the user's choice if duplicates exist. Review lighting, framing, and the details that show the product's actual condition.
+1. **Review the originals, background, and duplicates.** Run [local duplicate detection](#duplicate-detection-and-selection) on the complete listing before model calls or editing. Inspect the proposed groups and get the user's choice if duplicates exist. Review lighting, framing, and the details that show the product's actual condition. If the background has not been decided, offer to keep the original background as the default or replace it with a background the user chooses.
 2. **Agree on the look.** Use [Rich Natural](#rich-natural-default-style) by default. Discuss the desired brightness, color, contrast, and framing with the user and follow any specific brief. Keep the product's real colors, materials, proportions, and visible wear recognizable.
 3. **Show one preview.** Choose a representative original and save a rendered preview under `data/previews/<listing>`. Explain the visible changes briefly so the user can react to the result in plain language.
 4. **Approve the style.** Refine that preview based on feedback. Wait for the user's approval before applying the style to the rest of the set.
@@ -15,17 +15,17 @@ Keep one short record per listing with the approved look, the representative pre
 
 ## Rich Natural default style
 
-Aim for the appearance of a product photographed under excellent lighting. Develop the original pixels with local, non-generative tools, primarily darktable for reversible XMP adjustments and ImageMagick for framing checks and export. Preserve the product's geometry, material, texture, markings, actual colors, and visible condition. Any background change follows the user's separately approved brief and the [background integration checks](#background-integration).
+Make the existing photograph look richer and more polished through color and tone. Preserve the original background by default and maintain a believable lighting direction. Develop the original pixels through reversible darktable XMP adjustments and use ImageMagick for framing checks and export. Preserve the product's geometry, material, texture, markings, actual colors, and visible condition. A request for richer color or a professional finish calls for this treatment. If the user chooses a replacement background during the initial review or explicitly requests one, apply the [background integration checks](#background-integration).
 
 | Area | What to aim for |
 | --- | --- |
-| Light and tone | Balance exposure, add expressive midtone contrast, keep deep shadows readable, and roll off highlights softly. Preserve believable light direction and smooth gradients. |
-| Color | Correct capture color casts and enhance muted colors selectively. Keep neutral areas and product colors credible. |
-| Detail and depth | Add restrained microcontrast and sharpening where the source has real texture. Use subtle tonal separation from the existing background when the product needs more definition. |
+| Light and tone | Correct exposure only where the capture needs it. If the original is already bright enough, keep its overall brightness and shape the midtones for more depth. Keep shadows readable and soften the brightest tones without flattening reflections. |
+| Color | Correct unwanted color casts, then build richness with selective vibrance in muted colors. Keep steel, white labels, and other neutrals faithful to the source. Reduce overall saturation if selective color still looks exaggerated. |
+| Detail and depth | Add restrained local contrast and sharpening where the source contains real texture. Use small, local tonal adjustments within the original scene to separate the product from its surroundings. |
 
 Check for excessive saturation, artificial HDR, washed-out color, clipped highlights, crushed shadows, edge halos, harsh sharpening, plastic texture, and color shifts. Use the original as the reference for markings, materials, wear, and fine detail. Keep product reconstruction and replacement pixels out of the workflow.
 
-Build one representative preview and compare it with its original at listing size and in detail crops where needed. If the result still feels flat, dull, or visually weak, refine the responsible adjustment and compare again before showing it for approval. After approval, transfer the visual intent across the set and adjust each frame for its own light, color, and detail. Record the XMP and shared appearance in the edit notes so the result can be reproduced.
+Build one representative preview and compare it with its original at listing size. Check that the added richness is visible while the overall brightness and neutral materials still look credible. Inspect fine textures, lettering, and reflections at full resolution where needed. If the preview feels flat, adjust midtone contrast or selective color and compare again. After approval, adapt the adjustments to each frame and record the XMP and shared appearance in the edit notes.
 
 ## Duplicate detection and selection
 
